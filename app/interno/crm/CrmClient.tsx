@@ -13,6 +13,12 @@ const displayName = (name: string, phone: string) => name.trim() || phone || "Co
 const initials = (name: string, phone = "") => displayName(name, phone).split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
 const time = (value?: string | null) => value ? new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" }).format(new Date(value)) : "";
 const fullDate = (value?: string | null) => value ? new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" }).format(new Date(value)) : "";
+const QUICK_REPLIES = [
+  { id: "pedido", label: "Confirmar pedido", text: "Olá! Recebemos seu pedido aqui na União Farma. Já estamos conferindo o estoque e o total — você prefere entrega ou retirada grátis na loja? O pagamento é só na entrega ou no balcão (Pix, dinheiro ou cartão)." },
+  { id: "receita", label: "Pedir receita", text: "Olá! Para dispensar medicamento com receita, o nosso farmacêutico confere a foto nítida da receita inteira ou o PDF do Memed antes de separar. Pode enviar aqui?" },
+  { id: "controlado", label: "Controlados (loja)", text: "Controlados (Portaria 344/98) e antimicrobianos são dispensados apenas presencialmente na loja, com avaliação do farmacêutico e retenção da receita original." },
+  { id: "entrega", label: "Cotar entrega", text: "Entregamos sim nos bairros atendidos pela loja. Pode mandar o seu bairro e os itens que já confirmo disponibilidade, taxa e prazo agora." },
+] as const;
 
 export default function CrmClient() {
   const [items, setItems] = useState<Conversa[]>([]);
@@ -38,7 +44,7 @@ export default function CrmClient() {
   const loadDetail = useCallback(async (id: string) => {
     const res = await fetch(`/api/interno/crm?id=${encodeURIComponent(id)}`, { cache: "no-store" });
     const data = await res.json();
-    if (!res.ok) throw new Error(data.erro || "Não foi possível abrir a conversa.");
+    if (!res.ok) throw new Error(data.erro || "Não foi possível abrir a conversa agora. Confira a internet e tente novamente.");
     if (activeIdRef.current !== id) return data as Detalhe;
     setNow(Date.now());
     setDetailState({ id, data });
@@ -65,7 +71,7 @@ export default function CrmClient() {
     try {
       const res = await fetch("/api/interno/crm", { cache: "no-store" });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.erro || "Não foi possível carregar as conversas.");
+      if (!res.ok) throw new Error(data.erro || "Não foi possível carregar as conversas agora. Confira a internet e toque em atualizar.");
       const conversations: Conversa[] = data.conversas || [];
       setNow(Date.now());
       if (data.modo) setMode(data.modo);
@@ -73,7 +79,7 @@ export default function CrmClient() {
       setItems(conversations);
       setActiveId((current) => preferredId || (current && conversations.some((c) => c.id === current) ? current : conversations[0]?.id || ""));
       setError("");
-    } catch (e) { setError(e instanceof Error ? e.message : "Falha ao carregar."); }
+    } catch (e) { setError(e instanceof Error ? e.message : "Não foi possível carregar as conversas agora. Confira a internet e toque em atualizar."); }
     finally { setLoading(false); }
   }, []);
 
@@ -85,7 +91,7 @@ export default function CrmClient() {
     (async () => {
       try {
         await loadDetail(activeId);
-      } catch (e) { if (live) setError(e instanceof Error ? e.message : "Falha ao abrir conversa."); }
+      } catch (e) { if (live) setError(e instanceof Error ? e.message : "Não foi possível abrir a conversa agora. Confira a internet e tente novamente."); }
     })();
     return () => { live = false; };
   }, [activeId, loadDetail]);
@@ -99,6 +105,7 @@ export default function CrmClient() {
   const active = detail?.conversa || items.find((c) => c.id === activeId) || null;
   const withinWindow = Boolean(active?.ultimaEntradaEm && now && now - new Date(active.ultimaEntradaEm).getTime() < 24 * 60 * 60 * 1000);
   const unreadCount = items.reduce((sum, c) => sum + (c.naoLidas || 0), 0);
+  const hasFilter = filter !== "todas" || query.trim().length > 0;
 
   const action = async (acao: string, valor?: string, id = activeId) => {
     if (!id || busy) return false;
@@ -112,12 +119,12 @@ export default function CrmClient() {
       }
       const res = await fetch("/api/interno/crm", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, acao, ...(valor !== undefined ? { valor } : {}), ...(requestId ? { solicitacaoId: requestId } : {}) }) });
       const data = await res.json();
-      if (!res.ok || data.erro) throw new Error(data.erro || "Ação não concluída.");
+      if (!res.ok || data.erro) throw new Error(data.erro || "Não foi possível concluir agora. Confira a internet e tente novamente — seu texto foi mantido.");
       if (requestId) requestIds.current.delete(key);
       await refresh(id);
       if (acao === "responder" || acao === "nota" || acao === "status") await loadDetail(id);
       return true;
-    } catch (e) { setError(e instanceof Error ? e.message : "Ação não concluída."); return false; }
+    } catch (e) { setError(e instanceof Error ? e.message : "Não foi possível concluir agora. Confira a internet e tente novamente — seu texto foi mantido."); return false; }
     finally { setBusy(false); }
   };
   const selectConversation = (id: string) => {
@@ -128,6 +135,7 @@ export default function CrmClient() {
   const submit = async (event: FormEvent) => { event.preventDefault(); const targetId = activeId; const message = draft.trim(); if (!message || !withinWindow || message.length > 4096) return; if (await action("responder", message, targetId)) { draftByConversation.current.delete(targetId); if (activeIdRef.current === targetId) setDraft(""); } };
   const changeStatus = (event: React.ChangeEvent<HTMLSelectElement>) => { void action("status", event.target.value); };
   const addNote = async () => { const note = noteDraft.trim(); if (note && await action("nota", note)) { setNoteDraft(""); setNoteMode(false); } };
+  const applyQuickReply = (text: string) => { setDraft(text); if (activeId) draftByConversation.current.set(activeId, text); };
   const whatsapp = active && mode !== "demo" ? `https://wa.me/${active.telefone.replace(/\D/g, "")}` : "#";
 
   return <main className="crm-page">
@@ -153,7 +161,7 @@ export default function CrmClient() {
         <div className="crm-list" aria-live="polite">
           {loading ? <div className="crm-list-empty">Carregando conversas…</div> : visible.length ? visible.map((conversation) => <button key={conversation.id} className={`crm-conversation ${activeId === conversation.id ? "active" : ""}`} onClick={() => selectConversation(conversation.id)}>
             <span className={`crm-avatar avatar-${conversation.id.length % 5}`}>{initials(conversation.nome, conversation.telefone)}</span><span className="crm-conversation-content"><span className="crm-conversation-top"><strong>{displayName(conversation.nome, conversation.telefone)}</strong><time>{time(conversation.atualizadoEm)}</time></span><span className="crm-preview">{conversation.preview || "Sem mensagens"}</span><span className="crm-conversation-bottom"><span className={`crm-pill ${conversation.status}`}>{statusLabel[conversation.status]}</span>{conversation.naoLidas > 0 && <span className="crm-unread">{conversation.naoLidas}</span>}</span></span>
-          </button>) : <div className="crm-list-empty"><span className="crm-empty-icon"><MessageCircle size={20} /></span><strong>Nenhuma conversa por aqui</strong><span>Quando alguém chamar no WhatsApp, a conversa aparece nesta fila.</span></div>}
+          </button>) : hasFilter ? <div className="crm-list-empty"><span className="crm-empty-icon"><Search size={20} /></span><strong>Nenhuma conversa com este filtro</strong><span>Tente outro termo ou limpe os filtros para ver toda a fila.</span><button type="button" className="crm-clear-filter" onClick={() => { setFilter("todas"); setQuery(""); }}>Limpar filtros</button></div> : <div className="crm-list-empty"><span className="crm-empty-icon"><MessageCircle size={20} /></span><strong>Nenhuma conversa por aqui</strong><span>Quando alguém chamar no WhatsApp, a conversa aparece nesta fila.</span></div>}
         </div>
         <div className="crm-inbox-footer"><span className="crm-live-dot" /> Sincronização ativa <button onClick={() => void refresh()} aria-label="Atualizar conversas"><span>↻</span></button></div>
       </aside>
@@ -168,7 +176,7 @@ export default function CrmClient() {
             {!detail && <div className="crm-messages-loading">Abrindo histórico…</div>}
           </div>
           <footer className="crm-composer-area">
-            {withinWindow ? <><div className="crm-window-open"><span className="crm-window-check"><Check size={12} /></span> Janela de 24h aberta <span>·</span> {mode === "demo" ? "envio simulado" : "resposta livre habilitada"}</div><form className="crm-composer" onSubmit={submit}><textarea aria-label="Escreva sua mensagem" placeholder="Escreva sua mensagem…" value={draft} maxLength={4096} onChange={(e) => { setDraft(e.target.value); draftByConversation.current.set(activeId, e.target.value); }} rows={1} disabled={!sendingAvailable || !detail} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); } }} /><button type="submit" className="crm-send" disabled={busy || !sendingAvailable || !detail || !draft.trim()} aria-label="Enviar mensagem"><Send size={17} /></button></form><div className="crm-composer-foot"><span>{draft.length}/4096 · {sendingAvailable ? "Enter para enviar · Shift + Enter para nova linha" : "Envio indisponível no momento"}</span><button onClick={() => setNoteMode((open) => !open)}><Plus size={14} /> Nota interna</button></div>{noteMode && <div className="crm-note-composer"><textarea aria-label="Nota interna" maxLength={2000} placeholder="Escreva uma nota visível somente para a equipe…" value={noteDraft} onChange={(e) => setNoteDraft(e.target.value)} rows={2} /><div><span>{noteDraft.length}/2000</span><button onClick={() => { setNoteMode(false); setNoteDraft(""); }} aria-label="Cancelar nota"><X size={14} /></button><button onClick={() => void addNote()} disabled={busy || !noteDraft.trim()}>Salvar nota</button></div></div>}</> : <div className="crm-window-closed"><Clock3 size={18} /><div><strong>Janela de 24h encerrada</strong><span>{mode === "demo" ? "A demonstração aguarda uma nova mensagem do cliente." : "Para retomar o atendimento, abra o WhatsApp e envie um modelo aprovado."}</span></div>{mode === "real" && <a href={whatsapp} target="_blank" rel="noreferrer">Abrir WhatsApp <ArrowUpRight size={14} /></a>}<button onClick={() => setNoteMode((open) => !open)}>Adicionar nota</button>{noteMode && <div className="crm-note-composer"><textarea aria-label="Nota interna" maxLength={2000} placeholder="Nota visível somente para a equipe…" value={noteDraft} onChange={(e) => setNoteDraft(e.target.value)} rows={2} /><div><span>{noteDraft.length}/2000</span><button onClick={() => { setNoteMode(false); setNoteDraft(""); }} aria-label="Cancelar nota"><X size={14} /></button><button onClick={() => void addNote()} disabled={busy || !noteDraft.trim()}>Salvar nota</button></div></div>}</div>}
+            {withinWindow ? <><div className="crm-window-open"><span className="crm-window-check"><Check size={12} /></span> Janela de 24h aberta <span>·</span> {mode === "demo" ? "envio simulado" : "resposta livre habilitada"}</div><p className="crm-health-note">Dúvida clínica: chamar o farmacêutico · Controlados (344/98) e antimicrobianos: só na loja.</p><div className="crm-quick-replies" role="group" aria-label="Respostas rápidas do roteiro">{QUICK_REPLIES.map((item) => <button key={item.id} type="button" disabled={!sendingAvailable || !detail} onClick={() => applyQuickReply(item.text)}>{item.label}</button>)}</div><form className="crm-composer" onSubmit={submit}><textarea aria-label="Escreva sua mensagem" placeholder="Escreva sua mensagem…" value={draft} maxLength={4096} onChange={(e) => { setDraft(e.target.value); draftByConversation.current.set(activeId, e.target.value); }} rows={1} disabled={!sendingAvailable || !detail} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); } }} /><button type="submit" className="crm-send" disabled={busy || !sendingAvailable || !detail || !draft.trim()} aria-label="Enviar mensagem"><Send size={17} /></button></form><div className="crm-composer-foot"><span>{draft.length}/4096 · {sendingAvailable ? "Enter para enviar · Shift + Enter para nova linha" : 'Envio pelo painel indisponível agora — use "Abrir WhatsApp" acima'}</span><button onClick={() => setNoteMode((open) => !open)}><Plus size={14} /> Nota interna</button></div>{noteMode && <div className="crm-note-composer"><textarea aria-label="Nota interna" maxLength={2000} placeholder="Escreva uma nota visível somente para a equipe…" value={noteDraft} onChange={(e) => setNoteDraft(e.target.value)} rows={2} /><div><span>{noteDraft.length}/2000</span><button onClick={() => { setNoteMode(false); setNoteDraft(""); }} aria-label="Cancelar nota"><X size={14} /></button><button onClick={() => void addNote()} disabled={busy || !noteDraft.trim()}>Salvar nota</button></div></div>}</> : <div className="crm-window-closed"><Clock3 size={18} /><div><strong>Janela de 24h encerrada</strong><span>{mode === "demo" ? "A demonstração aguarda uma nova mensagem do cliente." : 'Para retomar o atendimento, toque em "Abrir WhatsApp" ao lado e envie um modelo aprovado.'}</span></div>{mode === "real" && <a href={whatsapp} target="_blank" rel="noreferrer">Abrir WhatsApp <ArrowUpRight size={14} /></a>}<button onClick={() => setNoteMode((open) => !open)}>Adicionar nota</button>{noteMode && <div className="crm-note-composer"><textarea aria-label="Nota interna" maxLength={2000} placeholder="Nota visível somente para a equipe…" value={noteDraft} onChange={(e) => setNoteDraft(e.target.value)} rows={2} /><div><span>{noteDraft.length}/2000</span><button onClick={() => { setNoteMode(false); setNoteDraft(""); }} aria-label="Cancelar nota"><X size={14} /></button><button onClick={() => void addNote()} disabled={busy || !noteDraft.trim()}>Salvar nota</button></div></div>}</div>}
           </footer>
         </> : <div className="crm-empty-thread"><span><MessageCircle size={26} /></span><h2>Escolha uma conversa</h2><p>Selecione alguém na caixa de entrada para ver o histórico e continuar o atendimento.</p></div>}
       </section>

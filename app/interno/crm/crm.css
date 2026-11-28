@@ -4,3 +4,9 @@
 @media(max-width:390px){.crm-whatsapp-link{display:none}.crm-contact-strip{font-size:9px}.crm-window-closed a{font-size:8px}.crm-composer-foot{font-size:8px}}
 @media(prefers-reduced-motion:reduce){.crm-inbox,.crm-thread{transition:none}}
 .crm-note-composer{display:flex;flex-direction:column;gap:7px;margin-top:8px;padding:8px;border:1px solid #eee5ce;border-radius:8px;background:#fffaf0}.crm-note-composer textarea{width:100%;resize:vertical;padding:7px;border:1px solid #eee7d9;border-radius:6px;background:#fff;color:#45534a;font:inherit;font-size:10px}.crm-note-composer>div{display:flex;align-items:center;justify-content:flex-end;gap:8px;color:#9b8a67;font-size:9px}.crm-note-composer button{display:grid;place-items:center;min-height:25px;padding:0 8px;border:0;border-radius:5px;background:#eee5ce;color:#6e5c36;font:inherit;font-size:9px;cursor:pointer}.crm-note-composer button:disabled{opacity:.55;cursor:default}.crm-note-composer button[aria-label="Cancelar nota"]{padding:0 5px;background:transparent}
+.crm-clear-filter{margin-top:4px;padding:6px 11px;border:1px solid #d7ece3;border-radius:7px;background:#eaf5f1;color:#147c66;font:inherit;font-size:10px;font-weight:700;cursor:pointer}
+.crm-health-note{margin:0 0 6px;color:#7b8983;font-size:9px;line-height:1.4}
+.crm-quick-replies{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:7px}
+.crm-quick-replies button{padding:4px 9px;border:1px solid #dcebe5;border-radius:999px;background:#f5faf8;color:#177c66;font:inherit;font-size:9px;font-weight:650;cursor:pointer}
+.crm-quick-replies button:hover:not(:disabled){background:#e7f4ef}
+.crm-quick-replies button:disabled{opacity:.5;cursor:not-allowed}
