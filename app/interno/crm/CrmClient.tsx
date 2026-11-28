@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { ArrowLeft, ArrowUpRight, Check, Clock3, MessageCircle, Plus, Search, Send, Sparkles, UserRound, UsersRound, X } from "lucide-react";
+import { AlertTriangle, ArrowLeft, ArrowUpRight, Check, Clock3, MessageCircle, Plus, RefreshCw, Search, Send, Sparkles, UserRound, UsersRound, X } from "lucide-react";
 import { WHATSAPP_SLA } from "../../site-config";
 
 type Status = "novo" | "em_atendimento" | "aguardando" | "encerrado";
@@ -13,6 +13,7 @@ const displayName = (name: string, phone: string) => name.trim() || phone || "Co
 const initials = (name: string, phone = "") => displayName(name, phone).split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
 const time = (value?: string | null) => value ? new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" }).format(new Date(value)) : "";
 const fullDate = (value?: string | null) => value ? new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" }).format(new Date(value)) : "";
+const formatWait = (ms: number) => ms < 60_000 ? "< 1 min" : ms < 3_600_000 ? `${Math.floor(ms / 60_000)} min` : ms < 86_400_000 ? `${Math.floor(ms / 3_600_000)} h` : `${Math.floor(ms / 86_400_000)} d`;
 const QUICK_REPLIES = [
   { id: "pedido", label: "Confirmar pedido", text: "Olá! Recebemos seu pedido aqui na União Farma. Já estamos conferindo o estoque e o total — você prefere entrega ou retirada grátis na loja? O pagamento é só na entrega ou no balcão (Pix, dinheiro ou cartão)." },
   { id: "receita", label: "Pedir receita", text: "Olá! Para dispensar medicamento com receita, o nosso farmacêutico confere a foto nítida da receita inteira ou o PDF do Memed antes de separar. Pode enviar aqui?" },
@@ -106,6 +107,25 @@ export default function CrmClient() {
   const withinWindow = Boolean(active?.ultimaEntradaEm && now && now - new Date(active.ultimaEntradaEm).getTime() < 24 * 60 * 60 * 1000);
   const unreadCount = items.reduce((sum, c) => sum + (c.naoLidas || 0), 0);
   const hasFilter = filter !== "todas" || query.trim().length > 0;
+  const kpi = useMemo(() => {
+    const pendingList = items.filter((c) => c.status !== "encerrado" && (c.naoLidas > 0 || c.status === "novo"));
+    let slaOverdueCount = 0;
+    let longestWaitMs = 0;
+    if (now) {
+      for (const c of pendingList) {
+        if (!c.ultimaEntradaEm) continue;
+        const waitMs = Math.max(0, now - Date.parse(c.ultimaEntradaEm));
+        if (waitMs > 5 * 60 * 1000) slaOverdueCount += 1;
+        if (waitMs > longestWaitMs) longestWaitMs = waitMs;
+      }
+    }
+    const inProgressCount = items.filter((c) => c.status === "em_atendimento").length;
+    const waitingCount = items.filter((c) => c.status === "aguardando").length;
+    const openCount = items.filter((c) => c.status !== "encerrado").length;
+    const closedCount = items.length - openCount;
+    const openWindowCount = now ? items.filter((c) => c.ultimaEntradaEm && now - Date.parse(c.ultimaEntradaEm) < 24 * 60 * 60 * 1000).length : 0;
+    return { pendingCount: pendingList.length, slaOverdueCount, longestWaitMs, inProgressCount, waitingCount, openCount, closedCount, openWindowCount };
+  }, [items, now]);
 
   const action = async (acao: string, valor?: string, id = activeId) => {
     if (!id || busy) return false;
@@ -136,6 +156,14 @@ export default function CrmClient() {
   const changeStatus = (event: React.ChangeEvent<HTMLSelectElement>) => { void action("status", event.target.value); };
   const addNote = async () => { const note = noteDraft.trim(); if (note && await action("nota", note)) { setNoteDraft(""); setNoteMode(false); } };
   const applyQuickReply = (text: string) => { setDraft(text); if (activeId) draftByConversation.current.set(activeId, text); };
+  const toggleFilter = (target: string) => {
+    if (filter === target) {
+      setFilter("todas");
+      setQuery("");
+    } else {
+      setFilter(target);
+    }
+  };
   const whatsapp = active && mode !== "demo" ? `https://wa.me/${active.telefone.replace(/\D/g, "")}` : "#";
 
   return <main className="crm-page">
@@ -143,11 +171,72 @@ export default function CrmClient() {
       <div><p className="crm-eyebrow"><span className="crm-live-dot" /> CENTRAL DE RELACIONAMENTO</p><h1>CRM WhatsApp</h1><p className="crm-subtitle">Conversas das lojas em um só lugar. Meta da equipe: primeira resposta {WHATSAPP_SLA}.</p></div>
       <div className="crm-header-actions"><div className="crm-agent"><span className="crm-agent-avatar">UF</span><span><strong>Equipe União Farma</strong><small>Central de atendimento</small></span>{mode === "real" && <span className="crm-online" />}</div></div>
     </header>
-    <section className="crm-stats" aria-label="Resumo da fila">
-      <div className="crm-stat"><span className="crm-stat-icon purple"><MessageCircle size={17} /></span><span><small>Conversas na fila</small><strong>{items.length}</strong></span></div>
-      <div className="crm-stat"><span className="crm-stat-icon amber"><Sparkles size={17} /></span><span><small>Precisam de atenção</small><strong>{unreadCount.toString().padStart(2, "0")}</strong></span></div>
-      <div className="crm-stat"><span className="crm-stat-icon green"><UsersRound size={17} /></span><span><small>Em atendimento</small><strong>{items.filter((c) => c.status === "em_atendimento").length}</strong></span></div>
-      <div className="crm-service"><span className="crm-service-icon"><Clock3 size={17} /></span><span><strong>{mode === "demo" ? "Ambiente de demonstração" : mode === "real" ? "Atendimento conectado" : "Carregando atendimento"}</strong><small>{mode === "demo" ? "Mensagens de teste não são enviadas ao cliente" : mode === "real" ? "Atualizado automaticamente a cada 30 segundos" : "Conferindo conexão com o WhatsApp"}</small></span></div>
+    <section className="crm-stats" aria-label="Indicadores de atendimento">
+      <button
+        type="button"
+        className={`crm-stat${kpi.slaOverdueCount > 0 ? " is-alert" : ""}${filter === "nao_lidas" || filter === "novo" ? " is-selected" : ""}`}
+        aria-pressed={filter === "nao_lidas" || filter === "novo"}
+        onClick={() => toggleFilter(unreadCount > 0 ? "nao_lidas" : "novo")}
+      >
+        <span className={`crm-stat-icon ${kpi.slaOverdueCount > 0 ? "red" : "amber"}`}>
+          {kpi.slaOverdueCount > 0 ? <AlertTriangle size={17} /> : <Sparkles size={17} />}
+        </span>
+        <span className="crm-stat-body">
+          <span className="crm-stat-label">Aguardando resposta</span>
+          <strong>{kpi.pendingCount}</strong>
+          <small className="crm-stat-meta">
+            {kpi.slaOverdueCount > 0
+              ? `${kpi.slaOverdueCount} acima de 5 min · máx. ${formatWait(kpi.longestWaitMs)}`
+              : kpi.pendingCount > 0
+              ? "Dentro da meta de 5 min"
+              : "Fila em dia · nenhuma pendente"}
+          </small>
+        </span>
+      </button>
+      <button
+        type="button"
+        className={`crm-stat${filter === "em_atendimento" ? " is-selected" : ""}`}
+        aria-pressed={filter === "em_atendimento"}
+        onClick={() => toggleFilter("em_atendimento")}
+      >
+        <span className="crm-stat-icon green"><UsersRound size={17} /></span>
+        <span className="crm-stat-body">
+          <span className="crm-stat-label">Em atendimento</span>
+          <strong>{kpi.inProgressCount}</strong>
+          <small className="crm-stat-meta">
+            {kpi.waitingCount > 0 ? `${kpi.waitingCount} aguardando cliente` : "Conversas ativas agora"}
+          </small>
+        </span>
+      </button>
+      <button
+        type="button"
+        className={`crm-stat${filter === "todas" && !query.trim() ? " is-selected" : ""}`}
+        aria-pressed={filter === "todas" && !query.trim()}
+        onClick={() => { setFilter("todas"); setQuery(""); }}
+      >
+        <span className="crm-stat-icon purple"><MessageCircle size={17} /></span>
+        <span className="crm-stat-body">
+          <span className="crm-stat-label">Fila ativa</span>
+          <strong>{kpi.openCount}</strong>
+          <small className="crm-stat-meta">{`${kpi.closedCount} encerradas · ${items.length} no total`}</small>
+        </span>
+      </button>
+      <div className="crm-service">
+        <span className="crm-service-icon"><Clock3 size={17} /></span>
+        <span className="crm-service-body">
+          <strong>{mode === "demo" ? "Modo demonstração" : mode === "real" ? "WhatsApp conectado" : "Verificando canal"}</strong>
+          <small>
+            {mode === "demo"
+              ? `Envio simulado · ${kpi.openWindowCount} janelas 24h`
+              : mode === "real"
+              ? `${kpi.openWindowCount} janelas 24h · às ${now ? time(new Date(now).toISOString()) : "—"}`
+              : "Conferindo conexão…"}
+          </small>
+        </span>
+        <button type="button" className="crm-service-refresh" onClick={() => void refresh()} aria-label="Atualizar indicadores e conversas" title="Atualizar agora">
+          <RefreshCw size={15} />
+        </button>
+      </div>
     </section>
     {error && <div className="crm-error" role="alert">{error}<button onClick={() => setError("")}>Fechar</button></div>}
     <section className={`crm-workspace ${mobileChat ? "show-chat" : ""}`} aria-label="Caixa de entrada">
