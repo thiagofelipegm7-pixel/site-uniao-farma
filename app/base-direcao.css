@@ -4476,4 +4476,12 @@ html body .catalogo-limpar-vazio:focus-visible {
   outline: 3px solid #000000 !important;
   outline-offset: 2px !important;
 }
+/* Pílula "Esgotado" dos cartões: era cinza com borda e texto cinza (4,9:1). Agora texto preto sobre branco, sem borda
+ * e sem sombra, para não parecer um botão (ela é só um aviso). Mesmo tamanho de antes: o cartão não muda de altura. */
+html body .pv-card .pv-esgotado.pv-esgotado {
+  border: 0 !important;
+  background: #ffffff !important;
+  color: #000000 !important;
+  box-shadow: none !important;
+}
 }

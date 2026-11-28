@@ -29,3 +29,8 @@ test("paleta: páginas de bairro, legais, novidades e ofertas sem verde nem cont
   assert.match(base, /\.offers-page :is\(a\.offer-consult-choose, a\.button, \.offer-alerts-button\)[\s\S]*?background: #000000 !important;/);
   assert.match(base, /\.unit-page \.section-inner > select[\s\S]*?border-color: #000000 !important;/); // campo mantém contorno 3:1 (A-02)
 });
+
+test("paleta: pílula Esgotado dos cartões em preto sobre branco, sem borda nem cinza", async () => {
+  const base = await ler("app/base-direcao.css");
+  assert.match(base, /\.pv-card \.pv-esgotado\.pv-esgotado \{\s*border: 0 !important;\s*background: #ffffff !important;\s*color: #000000 !important;\s*box-shadow: none !important;/);
+});
