@@ -36,8 +36,8 @@ test("seletor do painel: as três lojas, só a Nações tem estoque, e o aviso n
   assert.equal(rotaPainelPrecisaEstoque("/interno/entrar"), false);
 });
 
-test("seletor do painel: fica no topo, lembra a loja e não mexe na autenticação", async () => {
-  const [layout, seletor, hook, nav, inicio, corpo, aviso, middleware, auth] = await Promise.all([
+test("seletor do painel: fica na barra lateral, lembra a loja e não mexe na autenticação", async () => {
+  const [layout, seletor, hook, nav, inicio, corpo, aviso, css, middleware, auth] = await Promise.all([
     readFile(new URL("../app/interno/layout.tsx", import.meta.url), "utf8"),
     readFile(new URL("../app/interno/SeletorLojaPainel.tsx", import.meta.url), "utf8"),
     readFile(new URL("../app/interno/usarLojaPainel.tsx", import.meta.url), "utf8"),
@@ -45,6 +45,7 @@ test("seletor do painel: fica no topo, lembra a loja e não mexe na autenticaç�
     readFile(new URL("../app/components/PainelInicio.tsx", import.meta.url), "utf8"),
     readFile(new URL("../app/interno/CorpoPainelLoja.tsx", import.meta.url), "utf8"),
     readFile(new URL("../app/interno/AvisoEstoquePainel.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../app/interno/seletor-loja-painel.css", import.meta.url), "utf8"),
     readFile(new URL("../middleware.ts", import.meta.url), "utf8"),
     readFile(new URL("../app/staff-auth.ts", import.meta.url), "utf8"),
   ]);
@@ -52,14 +53,19 @@ test("seletor do painel: fica no topo, lembra a loja e não mexe na autenticaç�
   assert.match(layout, /LojaPainelProvider/);
   assert.match(layout, /<NavInterna \/>/);
   assert.match(layout, /<CorpoPainelLoja>/);
+  assert.match(nav, /nav-interna-topo/);
+  assert.match(nav, /<SeletorLojaPainel \/>/);
+  assert.doesNotMatch(nav, /<small>/);
+  assert.doesNotMatch(corpo, /SeletorLojaPainel/);
+  assert.doesNotMatch(seletor, /Loja do painel/);
   assert.match(seletor, /aria-label="Trocar loja do painel"/);
   assert.match(seletor, /aria-pressed/);
   assert.match(seletor, /data-loja-painel/);
   assert.match(seletor, /\/interno\/entrar/);
+  assert.match(css, /nav-interna-topo/);
+  assert.match(css, /flex-direction: column/);
   assert.match(hook, /PAINEL_LOJA_STORAGE_KEY/);
   assert.match(hook, /localStorage/);
-  assert.match(nav, /unit\.legalLabel/);
-  assert.doesNotMatch(nav, /Nações Unidas/);
   assert.match(inicio, /temEstoque/);
   assert.match(inicio, /AvisoEstoquePainel/);
   assert.match(inicio, /buildWhatsAppUrl/);

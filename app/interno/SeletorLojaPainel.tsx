@@ -5,7 +5,7 @@ import { LOJAS_PAINEL, rotuloLojaPainel } from "./loja-painel";
 import { usarLojaPainel } from "./usarLojaPainel";
 import "./seletor-loja-painel.css";
 
-/** Troca a loja do painel. Fica no topo de todas as telas internas (menos a de entrar). */
+/** Troca a loja do painel. Fica no bloco do logo, na barra lateral (e no menu do celular). */
 export default function SeletorLojaPainel() {
   const caminho = (usePathname() || "").replace(/\/$/, "") || "/";
   const { loja, escolher } = usarLojaPainel();
@@ -14,20 +14,25 @@ export default function SeletorLojaPainel() {
 
   return (
     <div className="seletor-loja-painel" role="group" aria-label="Trocar loja do painel">
-      <p className="seletor-loja-painel-titulo">Loja do painel</p>
       <div className="seletor-loja-painel-opcoes">
-        {LOJAS_PAINEL.map((id) => (
-          <button
-            key={id}
-            type="button"
-            className={id === loja ? "is-ativa" : undefined}
-            aria-pressed={id === loja}
-            data-loja-painel={id}
-            onClick={() => escolher(id)}
-          >
-            {rotuloLojaPainel(id)}
-          </button>
-        ))}
+        {LOJAS_PAINEL.map((id) => {
+          const rotulo = rotuloLojaPainel(id);
+          return (
+            <button
+              key={id}
+              type="button"
+              className={id === loja ? "is-ativa" : undefined}
+              aria-pressed={id === loja}
+              data-loja-painel={id}
+              onClick={() => escolher(id)}
+            >
+              <span className="seletor-loja-painel-nome">{rotulo}</span>
+              <span className="seletor-loja-painel-inicial" aria-hidden="true">
+                {rotulo.charAt(0)}
+              </span>
+            </button>
+          );
+        })}
       </div>
     </div>
   );
