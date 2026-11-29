@@ -267,21 +267,18 @@ export async function bannersPublicos(): Promise<BannerPublico[]> {
   const db = banco() as Consulta | null;
   if (!db) return [];
   try {
-    const artes = await db
-      .prepare("SELECT id AS linha, intent AS id, CASE WHEN substr(source, 1, 5) = 'data:' THEN NULL ELSE source END AS url, (substr(source, 1, 5) = 'data:') AS embutida FROM metric_hits WHERE stage = ?")
-      .bind("banner")
-      .all<{ linha: number; id: string; url: string | null; embutida: number }>();
-    const destinos = await db.prepare("SELECT intent as id, source as slug FROM metric_hits WHERE stage = ? ORDER BY id").bind("banner-link").all<{ id: string; slug: string }>();
+    const [artes, destinos, buscas] = await Promise.all([
+      db
+        .prepare("SELECT id AS linha, intent AS id, CASE WHEN substr(source, 1, 5) = 'data:' THEN NULL ELSE source END AS url, (substr(source, 1, 5) = 'data:') AS embutida FROM metric_hits WHERE stage = ?")
+        .bind("banner")
+        .all<{ linha: number; id: string; url: string | null; embutida: number }>(),
+      db.prepare("SELECT intent as id, source as slug FROM metric_hits WHERE stage = ? ORDER BY id").bind("banner-link").all<{ id: string; slug: string }>(),
+      db.prepare("SELECT intent as id, source as busca FROM metric_hits WHERE stage = ? ORDER BY id").bind("banner-busca").all<{ id: string; busca: string }>().catch(() => ({ results: [] as Array<{ id: string; busca: string }> })),
+    ]);
     const slugPorVaga = new Map<string, string>();
     for (const d of destinos.results ?? []) slugPorVaga.set(d.id, d.slug);
-    // Termo de busca de cada vaga (painel interno). Se a consulta falhar, os banners continuam saindo, só sem termo.
     const buscaPorVaga = new Map<string, string>();
-    try {
-      const buscas = await db.prepare("SELECT intent as id, source as busca FROM metric_hits WHERE stage = ? ORDER BY id").bind("banner-busca").all<{ id: string; busca: string }>();
-      for (const d of buscas.results ?? []) buscaPorVaga.set(d.id, d.busca);
-    } catch {
-      // sem termo
-    }
+    for (const d of buscas.results ?? []) buscaPorVaga.set(d.id, d.busca);
     return (artes.results ?? [])
       .map((b) => ({ id: b.id, url: b.embutida ? urlDaImagemDoBanner(b.linha) : (b.url ?? ""), slug: slugPorVaga.get(b.id) ?? null, busca: buscaPorVaga.get(b.id) ?? null }))
       .filter((b) => b.url !== "");
@@ -362,21 +359,35 @@ export type DadosDaHome = {
   ofertas: ItemOferta[];
 };
 
+const HOME_TTL_MS = 60 * 1000;
+let homeMemo: { em: number; dados: Partial<DadosDaHome> } | null = null;
+let homeEmAndamento: Promise<Partial<DadosDaHome>> | null = null;
+
 /**
  * Tudo que a home precisa para sair completa no HTML. Qualquer falha em uma parte devolve a parte vazia (e o componente cai no
  * comportamento antigo: buscar no navegador); a página nunca quebra por causa disso.
  */
 export async function dadosDaHome(): Promise<Partial<DadosDaHome>> {
-  const [vitrines, chips, banners] = await Promise.all([
-    vitrinesDaHome().catch(() => undefined),
-    chipsDaHome().catch(() => undefined),
-    bannersDoServidor(),
-  ]);
-  let ofertas: ItemOferta[] | undefined;
-  try {
-    ofertas = ofertasDaHome();
-  } catch {
-    ofertas = undefined;
-  }
-  return { vitrines, chips, ofertas, banners };
+  const agora = Date.now();
+  if (homeMemo && agora - homeMemo.em < HOME_TTL_MS) return homeMemo.dados;
+  if (homeEmAndamento) return homeEmAndamento;
+  homeEmAndamento = (async () => {
+    const [vitrines, chips, banners] = await Promise.all([
+      vitrinesDaHome().catch(() => undefined),
+      chipsDaHome().catch(() => undefined),
+      bannersDoServidor(),
+    ]);
+    let ofertas: ItemOferta[] | undefined;
+    try {
+      ofertas = ofertasDaHome();
+    } catch {
+      ofertas = undefined;
+    }
+    const dados: Partial<DadosDaHome> = { vitrines, chips, ofertas, banners };
+    if (vitrines && chips) homeMemo = { em: Date.now(), dados };
+    return dados;
+  })().finally(() => {
+    homeEmAndamento = null;
+  });
+  return homeEmAndamento;
 }

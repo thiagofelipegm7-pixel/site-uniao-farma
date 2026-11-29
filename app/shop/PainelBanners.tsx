@@ -38,6 +38,9 @@ export default function PainelBanners({ titulo, fonte, aoEnviar, inicial }: { ti
   const faixa = useRef<HTMLUListElement>(null);
   // O banner é o maior elemento da home (LCP): começa a baixar a lista de banners já no HTML, sem esperar o JavaScript subir.
   if (!fonte && inicial === undefined) preload("/api/banners-publico", { as: "fetch", crossOrigin: "anonymous" });
+  if (!fonte && inicial?.[0]?.imagem && !inicial[0].imagem.startsWith("data:")) {
+    preload(inicial[0].imagem.replace(/\.jpe?g$/i, ".webp"), { as: "image", fetchPriority: "high" });
+  }
   const [atual, setAtual] = useState(0);
   const [custom, setCustom] = useState<BannerPainel[] | null>(inicial && inicial.length ? inicial : null);
   // No site, o carrossel só existe quando há arte enviada: sem arte não aparece nenhum espaço em branco.
