@@ -3,6 +3,7 @@ import { Inter, Poppins } from "next/font/google";
 import SiteFooter from "./SiteFooter";
 import SkipLink from "./SkipLink";
 import WhatsAppFab from "./WhatsAppFab";
+import Atendente from "./Atendente";
 
 // Sistema de Design Consolidado (Camadas Tailwind 4)
 import "./base-direcao-layer.css";
@@ -221,6 +222,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <SiteFooter />
         <ToastAdicionado />
         <WhatsAppFab />
+        <Atendente />
       </body>
     </html>
   );
