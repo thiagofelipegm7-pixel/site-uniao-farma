@@ -1,7 +1,7 @@
-import { buildWhatsAppUrl, SITE_URL, UNITS, type Unit } from "../site-config";
+import { OFFERS_GROUP_URL, SITE_URL, UNITS, type Unit } from "../site-config";
 
-/** Mensagem pronta do QR / do botão principal da campanha do cartão. */
-export const BOMBOM_MENSAGEM = "Quero entrar nas ofertas";
+/** Grupo de ofertas do WhatsApp — destino único do botão da campanha do cartão. */
+export const BOMBOM_GRUPO_URL = OFFERS_GROUP_URL;
 
 export const BOMBOM_UTM = {
   utm_source: "cartao_entrega",
@@ -35,11 +35,7 @@ export function unitFromLojaParam(value: string | string[] | undefined): Unit | 
   return id ? (UNITS.find((unit) => unit.id === id) ?? null) : null;
 }
 
-export function bombomWhatsAppUrl(unit: Unit): string {
-  return buildWhatsAppUrl(unit, BOMBOM_MENSAGEM, { campaign: "bombom", content: `cartao_${unit.id}` });
-}
-
-/** URL impressa no QR de cada loja. */
+/** URL impressa no QR de cada loja (a loja serve para a medição; o convite é o mesmo grupo). */
 export function bombomPageUrl(id: Unit["id"]): string {
   const params = new URLSearchParams({ loja: lojaParametroPublico(id), ...BOMBOM_UTM });
   return `${SITE_URL}/bombom?${params.toString()}`;

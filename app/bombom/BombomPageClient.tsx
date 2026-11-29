@@ -5,24 +5,24 @@ import LogoWhatsApp from "../LogoWhatsApp";
 import PublicOffersGrid from "../PublicOffersGrid";
 import type { Unit } from "../site-config";
 import BombomMedicao from "./BombomMedicao";
-import { BOMBOM_OFERTAS_LIMITE, bombomWhatsAppUrl, LOJAS_DA_CAMPANHA } from "./loja-campanha";
+import { BOMBOM_GRUPO_URL, BOMBOM_OFERTAS_LIMITE } from "./loja-campanha";
 import "../offers-polish.css";
 import "./bombom.css";
 
-function BotaoWhatsApp({ unit, principal }: { unit: Unit; principal?: boolean }) {
+function BotaoGrupo({ unitId }: { unitId: Unit["id"] | null }) {
   return (
     <a
-      className={`button button-whatsapp bombom-cta`}
-      href={bombomWhatsAppUrl(unit)}
+      className="button button-whatsapp bombom-cta"
+      href={BOMBOM_GRUPO_URL}
       target="_blank"
       rel="noopener noreferrer"
-      data-track-event="whatsapp_click"
-      data-track-unit={unit.id}
+      data-track-event="offers_group_click"
       data-track-source="pagina_bombom"
-      data-track-placement={principal ? "cta_principal" : "escolha_loja"}
+      data-track-placement="cta_principal"
+      {...(unitId ? { "data-track-unit": unitId } : {})}
     >
       <LogoWhatsApp size={24} />
-      {principal ? "Entrar nas ofertas do WhatsApp" : `Entrar nas ofertas — ${unit.legalLabel}`}
+      Entrar no grupo de ofertas do WhatsApp
     </a>
   );
 }
@@ -41,32 +41,13 @@ export default function BombomPageClient({ unit }: { unit: Unit | null }) {
               <h1 id="bombom-titulo">Um docinho pra adoçar seu dia 🍬 Obrigado por comprar com a União Farma!</h1>
               {unit ? <p className="bombom-loja">Você comprou na loja {unit.legalLabel}.</p> : null}
               <p className="hero-lead">
-                Entre no WhatsApp da loja para receber as ofertas da semana. A conversa já abre com a mensagem “Quero
-                entrar nas ofertas”. Se preferir, confira as promoções aqui no site e peça quando quiser.
+                Entre no grupo de ofertas no WhatsApp para receber as promoções da semana. Se preferir, confira as
+                ofertas aqui no site e peça quando quiser.
               </p>
 
               <div id="entrar-whatsapp">
-                {unit ? (
-                  <BotaoWhatsApp unit={unit} principal />
-                ) : (
-                  <div className="bombom-cta-lista">
-                    <p>Escolha a loja para entrar nas ofertas do WhatsApp:</p>
-                    {LOJAS_DA_CAMPANHA.map((loja) => (
-                      <BotaoWhatsApp key={loja.id} unit={loja} />
-                    ))}
-                  </div>
-                )}
+                <BotaoGrupo unitId={unit?.id ?? null} />
               </div>
-
-              <aside className="bombom-beneficio" aria-label="Benefício da campanha, ainda a confirmar">
-                <p>
-                  <strong>Benefício da campanha (ainda a confirmar):</strong> frete grátis na próxima compra.
-                </p>
-                <span className="bombom-beneficio-aviso">
-                  Placeholder. A loja ainda vai confirmar este benefício antes de imprimir o cartão. Não é desconto em
-                  medicamento.
-                </span>
-              </aside>
             </div>
           </div>
         </section>
@@ -78,7 +59,7 @@ export default function BombomPageClient({ unit }: { unit: Unit | null }) {
             <PublicOffersGrid
               limit={BOMBOM_OFERTAS_LIMITE}
               chooseHref="#entrar-whatsapp"
-              chooseLabel="Pedir no WhatsApp"
+              chooseLabel="Entrar no grupo"
             />
             <p className="bombom-ofertas-mais">
               <a href="/ofertas">Ver todas as ofertas</a>

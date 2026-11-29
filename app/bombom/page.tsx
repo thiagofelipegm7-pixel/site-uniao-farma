@@ -5,7 +5,7 @@ import { unitFromLojaParam } from "./loja-campanha";
 export const metadata: Metadata = {
   title: { absolute: "Obrigado por comprar com a União Farma" },
   description:
-    "Página do cartão entregue com um bombom. Entre no WhatsApp da loja para receber as ofertas da União Farma em Sabará.",
+    "Página do cartão entregue com um bombom. Entre no grupo de ofertas no WhatsApp da União Farma em Sabará.",
   robots: { index: false, follow: false },
 };
 

@@ -505,16 +505,11 @@ test("a página /bombom da campanha do cartão abre com noindex, WhatsApp e ofer
   assert.match(html, /noindex/i);
   assert.match(html, /Um docinho pra adoçar seu dia/);
   assert.match(html, /Obrigado por comprar com a União Farma/);
-  assert.match(html, /Entrar nas ofertas — Fátima/);
-  assert.match(html, /Entrar nas ofertas — Nações Unidas/);
-  assert.match(html, /Entrar nas ofertas — Itacolomi/);
-  assert.match(html, /wa\.me\/5531987381786/);
-  assert.match(html, /wa\.me\/5531987629909/);
-  assert.match(html, /wa\.me\/5531994936960/);
-  assert.match(html, /Quero entrar nas ofertas/);
-  assert.match(html, /data-track-event="whatsapp_click"/);
-  assert.match(html, /Benefício da campanha \(ainda a confirmar\)/);
-  assert.match(html, /frete grátis na próxima compra/);
+  assert.match(html, /Entrar no grupo de ofertas do WhatsApp/);
+  assert.match(html, /grupo de ofertas no WhatsApp/);
+  assert.match(html, /chat\.whatsapp\.com\/GTqeJJk46N4KnJWGDGtfIp/);
+  assert.match(html, /data-track-event="offers_group_click"/);
+  assert.doesNotMatch(html, /benefício|beneficio|frete grátis|frete gratis/i);
   assert.match(html, /Ver todas as ofertas/);
   assert.match(html, /href="\/ofertas"/);
   assert.match(html, /Venda sob prescrição médica/);
@@ -523,10 +518,9 @@ test("a página /bombom da campanha do cartão abre com noindex, WhatsApp e ofer
   assert.doesNotMatch(html, /NotasGoogle|Avalie no Google|Deixe sua avaliação/i);
   assert.doesNotMatch(sitemap, /<loc>[^<]*\/bombom<\/loc>/);
 
-  assert.match(comLojaHtml, /Entrar nas ofertas do WhatsApp/);
+  assert.match(comLojaHtml, /Entrar no grupo de ofertas do WhatsApp/);
   assert.match(comLojaHtml, /Você comprou na loja[\s\S]{0,30}Nações Unidas/);
-  assert.match(comLojaHtml, /wa\.me\/5531987629909/);
-  assert.doesNotMatch(comLojaHtml, /Entrar nas ofertas — Fátima/);
+  assert.match(comLojaHtml, /chat\.whatsapp\.com\/GTqeJJk46N4KnJWGDGtfIp/);
   const cards = comLojaHtml.match(/class="offer-consult-card"/g) ?? [];
   assert.ok(cards.length >= 8 && cards.length <= 12, `esperava 8 a 12 ofertas, veio ${cards.length}`);
 });
