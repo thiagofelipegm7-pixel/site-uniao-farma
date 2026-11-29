@@ -16,7 +16,13 @@ import {
 import Preco from "./nacoes-unidas/produtos/Preco";
 import { EtiquetaOferta } from "./visual-fase2";
 
-function OfferConsultCard({ offer }: { offer: Offer }) {
+type OfferConsultCardProps = {
+  offer: Offer;
+  chooseHref?: string;
+  chooseLabel?: string;
+};
+
+function OfferConsultCard({ offer, chooseHref = "#ofertas-whatsapp", chooseLabel = "Escolher loja" }: OfferConsultCardProps) {
   const price = offer.currentPrice !== null ? formatOfferPrice(offer.currentPrice) : "preço sob consulta";
   const alt = `${offer.name} em oferta na União Farma. ${price}, enquanto durar o estoque.`;
 
@@ -69,8 +75,8 @@ function OfferConsultCard({ offer }: { offer: Offer }) {
         {isMedicationOffer(offer) ? <p className="offer-legal">{MEDICATION_WARNING}</p> : null}
         <a
           className="offer-consult-choose"
-          href="#ofertas-whatsapp"
-          aria-label={`Escolher loja para consultar ${offer.name} por ${price}`}
+          href={chooseHref}
+          aria-label={`${chooseLabel} para consultar ${offer.name} por ${price}`}
           onClick={() => {
             try {
               sessionStorage.setItem("uf_selected_offer", offer.id);
@@ -83,17 +89,26 @@ function OfferConsultCard({ offer }: { offer: Offer }) {
             });
           }}
         >
-          Escolher loja
+          {chooseLabel}
         </a>
       </div>
     </article>
   );
 }
 
-export default function PublicOffersGrid() {
+export default function PublicOffersGrid({
+  limit,
+  chooseHref = "#ofertas-whatsapp",
+  chooseLabel = "Escolher loja",
+}: {
+  limit?: number;
+  chooseHref?: string;
+  chooseLabel?: string;
+} = {}) {
   const offers = getPublicOffers();
+  const visible = typeof limit === "number" ? offers.slice(0, limit) : offers;
 
-  if (offers.length === 0) {
+  if (visible.length === 0) {
     return (
       <p className="offers-empty-note">As ofertas da semana entram no ar depois da confirmação com as lojas.</p>
     );
@@ -101,8 +116,13 @@ export default function PublicOffersGrid() {
 
   return (
     <div className="offer-consult-grid" aria-label="Ofertas em destaque">
-      {offers.map((offer) => (
-        <OfferConsultCard key={offer.id} offer={offer} />
+      {visible.map((offer) => (
+        <OfferConsultCard
+          key={offer.id}
+          offer={offer}
+          chooseHref={chooseHref}
+          chooseLabel={chooseLabel}
+        />
       ))}
     </div>
   );
