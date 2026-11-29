@@ -48,7 +48,7 @@ test("gemini: modelo configurado só vale com nome de modelo Gemini", () => {
 });
 
 test("gemini: rotas usam o segredo, caem na Cloudflare e nunca expõem a chave", async () => {
-  for (const f of ["app/api/busca-ia/route.ts", "app/api/receita-ia/route.ts", "app/api/atendente/route.ts"]) {
+  for (const f of ["app/api/busca-ia/route.ts", "app/api/receita-ia/route.ts", "app/api/atendente/route.ts", "app/api/atendente/foto/route.ts"]) {
     const s = await ler(f);
     assert.match(s, /segredo\("GEMINI_API_KEY"\)/, f);
     assert.match(s, /chamarGemini\(/, f);
