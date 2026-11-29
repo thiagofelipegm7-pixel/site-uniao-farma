@@ -25,6 +25,7 @@
 .atendente-fechar:focus-visible,
 .atendente-enviar:focus-visible,
 .atendente-foto-botao:focus-visible,
+.atendente-avise-abrir:focus-visible,
 .atendente-por-cesta:focus-visible,
 .atendente-ver-cesta:focus-visible,
 .atendente-whatsapp:focus-visible,
@@ -239,7 +240,7 @@ html body a.atendente-whatsapp {
 
 .atendente-form {
   display: grid;
-  grid-template-columns: auto 1fr auto;
+  grid-template-columns: auto auto 1fr auto;
   gap: 0.45rem 0.55rem;
   padding: 0.7rem 1rem calc(0.85rem + env(safe-area-inset-bottom));
   border-top: 1px solid color-mix(in srgb, #000000 12%, #ffffff);
@@ -350,4 +351,118 @@ html body a.atendente-whatsapp {
 
 body.atendente-aberto .whatsapp-fab {
   display: none;
+}
+
+.atendente-voz {
+  align-self: end;
+  display: flex;
+  align-items: flex-end;
+}
+
+.atendente-voz .shop-voz {
+  width: 42px;
+  height: 42px;
+  border: 2px solid #000000;
+  border-radius: 12px;
+  background: #ffffff;
+  color: #000000;
+}
+
+.atendente-voz .shop-voz-aviso {
+  position: absolute;
+  left: 1rem;
+  right: 1rem;
+  bottom: calc(4.6rem + env(safe-area-inset-bottom));
+  z-index: 2;
+  padding: 0.35rem 0.55rem;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #000000;
+  border: 1px solid #000000;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.atendente-complementos {
+  margin-top: 0.45rem;
+  padding-top: 0.45rem;
+  border-top: 1px solid color-mix(in srgb, #000000 12%, #ffffff);
+}
+
+.atendente-complementos > p {
+  margin: 0 0 0.35rem;
+  font-size: 0.82rem;
+  font-weight: 800;
+}
+
+.atendente-complementos ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.atendente-avise-abrir,
+.atendente-avise-form button[type="submit"] {
+  border: 2px solid #000000;
+  background: #ffffff;
+  color: #000000;
+  font: inherit;
+  font-weight: 800;
+  font-size: 0.85rem;
+  cursor: pointer;
+  padding: 0.4rem 0.7rem;
+  border-radius: 999px;
+}
+
+.atendente-avise-form {
+  display: grid;
+  gap: 0.45rem;
+  margin-top: 0.35rem;
+}
+
+.atendente-avise-titulo {
+  margin: 0;
+  font-size: 0.88rem;
+  font-weight: 800;
+}
+
+.atendente-avise-form label {
+  display: grid;
+  gap: 0.2rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #000000;
+}
+
+.atendente-avise-form input[type="text"],
+.atendente-avise-form input[type="tel"],
+.atendente-avise-form input:not([type="checkbox"]) {
+  border: 2px solid #000000;
+  border-radius: 8px;
+  padding: 0.4rem 0.5rem;
+  font: inherit;
+  color: #000000;
+  background: #ffffff;
+}
+
+.atendente-avise-consentimento {
+  display: grid !important;
+  grid-template-columns: auto 1fr;
+  gap: 0.45rem;
+  align-items: start;
+  font-weight: 600 !important;
+}
+
+.atendente-avise-consentimento input {
+  margin-top: 0.2rem;
+  width: 1.15rem;
+  height: 1.15rem;
+}
+
+.atendente-avise-ok {
+  margin: 0.4rem 0 0;
+  font-size: 0.85rem;
+  font-weight: 700;
 }
