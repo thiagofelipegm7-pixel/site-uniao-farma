@@ -67,8 +67,10 @@ export default function NavInterna() {
     </button>
     <nav className={`nav-interna${recolhida ? " nav-interna--recolhida" : ""}${menuAberto ? " nav-interna--mobile-aberta" : ""}`} aria-label="Área interna">
       <div className="nav-interna-topo">
-        <a className="nav-interna-marca" href="/interno" aria-label="União Farma Drogaria e Perfumaria"><MarcaUniao claro /></a>
-        <SeletorLojaPainel />
+        <div className="nav-interna-marca-bloco">
+          <a className="nav-interna-marca" href="/interno" aria-label="União Farma Drogaria e Perfumaria"><MarcaUniao claro /></a>
+          <SeletorLojaPainel />
+        </div>
       </div>
       <ul>
         {ITENS_NAV_INTERNO.map((i) => {
