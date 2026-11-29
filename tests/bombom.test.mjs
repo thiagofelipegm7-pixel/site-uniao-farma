@@ -57,7 +57,7 @@ test("a visita da página manda loja e UTM com prefixo link_, sem nomes reservad
   assert.equal(limpos.campaign, undefined);
 });
 
-test("a página /bombom é de campanha: noindex, convite ao grupo, sem benefício e sem pedido de avaliação", async () => {
+test("a página /bombom é de campanha: CTA no topo e fixo, noindex, sem benefício e sem pedido de avaliação", async () => {
   const [page, client, medicao, sitemap, sitemapDates] = await Promise.all([
     ler("app/bombom/page.tsx"),
     ler("app/bombom/BombomPageClient.tsx"),
@@ -70,14 +70,23 @@ test("a página /bombom é de campanha: noindex, convite ao grupo, sem benefíci
   assert.doesNotMatch(sitemap, /\/bombom/);
   assert.doesNotMatch(sitemapDates, /bombom/);
   assert.match(client, /Entrar no grupo de ofertas do WhatsApp/);
-  assert.match(client, /Um docinho pra adoçar seu dia/);
-  assert.match(client, /grupo de ofertas/);
+  assert.match(client, /Obrigado pela compra!/);
+  assert.match(client, /ofertas que só saem por lá/);
+  assert.match(client, /Só 1 a 3 ofertas por dia, sem spam/);
+  assert.match(client, /sair do grupo quando quiser/);
+  assert.match(client, /Grupo oficial da União Farma Sabará/);
   assert.match(client, /BOMBOM_GRUPO_URL/);
+  assert.match(client, /Um gostinho do que sai no grupo/);
   assert.match(client, /Ver todas as ofertas/);
   assert.match(client, /BOMBOM_OFERTAS_LIMITE/);
-  assert.equal(BOMBOM_OFERTAS_LIMITE, 12);
+  assert.equal(BOMBOM_OFERTAS_LIMITE, 6);
+  assert.match(client, /data-track-position=\{posicao\}/);
+  assert.match(client, /posicao === "topo" \? "cta_topo" : "cta_fixo"/);
+  assert.match(client, /posicao="topo"/);
+  assert.match(client, /posicao="fixo"/);
+  assert.doesNotMatch(client, /ContentSiteHeader|ShopHeader/);
   assert.doesNotMatch(campanha, /benefício|beneficio|frete grátis|frete gratis|placeholder/i);
-  assert.doesNotMatch(client, /NotasGoogle|avaliar no Google|GOOGLE_REVIEWS/i);
+  assert.doesNotMatch(client, /NotasGoogle|avaliar no Google|GOOGLE_REVIEWS|membros|vizinhos de Sabará já estão/i);
   assert.match(client, /data-track-event="offers_group_click"/);
   assert.match(client, /data-track-source="pagina_bombom"/);
   assert.match(medicao, /trackEvent\("bombom_view"/);
