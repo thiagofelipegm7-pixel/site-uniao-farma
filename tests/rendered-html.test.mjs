@@ -81,7 +81,7 @@ test("renders the confirmed offers landing page and keeps blocked products out",
   assert.equal(response.status, 200);
   const html = await response.text();
 
-  assert.match(html, /Ofertas em Sabará/);
+  assert.match(html, /Ofertas da semana em Sabará/);
   assert.match(html, /Promoções/);
   assert.match(html, /Em destaque/);
   assert.doesNotMatch(html, /offers-carousel-control/);
@@ -488,4 +488,39 @@ test("palavra 'drogaria' nos títulos da home e das lojas", async () => {
     const html = await (await render(pathname)).text();
     assert.match(html, titlePattern, pathname);
   }
+});
+
+test("a página /bombom da campanha do cartão abre com noindex, WhatsApp e ofertas, fora do sitemap", async () => {
+  const [semLoja, comLoja, mapa] = await Promise.all([
+    render("/bombom"),
+    render("/bombom?loja=nacoes-unidas&utm_source=cartao_entrega&utm_medium=impresso&utm_campaign=bombom"),
+    render("/sitemap.xml"),
+  ]);
+  assert.equal(semLoja.status, 200);
+  assert.equal(comLoja.status, 200);
+  const html = await semLoja.text();
+  const comLojaHtml = await comLoja.text();
+  const sitemap = await mapa.text();
+
+  assert.match(html, /noindex/i);
+  assert.match(html, /Um docinho pra adoçar seu dia/);
+  assert.match(html, /Obrigado por comprar com a União Farma/);
+  assert.match(html, /Entrar no grupo de ofertas do WhatsApp/);
+  assert.match(html, /grupo de ofertas no WhatsApp/);
+  assert.match(html, /chat\.whatsapp\.com\/GTqeJJk46N4KnJWGDGtfIp/);
+  assert.match(html, /data-track-event="offers_group_click"/);
+  assert.doesNotMatch(html, /benefício|beneficio|frete grátis|frete gratis/i);
+  assert.match(html, /Ver todas as ofertas/);
+  assert.match(html, /href="\/ofertas"/);
+  assert.match(html, /Venda sob prescrição médica/);
+  assert.match(html, /Alvará Sanitário/);
+  assert.match(html, /AFE Anvisa/);
+  assert.doesNotMatch(html, /NotasGoogle|Avalie no Google|Deixe sua avaliação/i);
+  assert.doesNotMatch(sitemap, /<loc>[^<]*\/bombom<\/loc>/);
+
+  assert.match(comLojaHtml, /Entrar no grupo de ofertas do WhatsApp/);
+  assert.match(comLojaHtml, /Você comprou na loja[\s\S]{0,30}Nações Unidas/);
+  assert.match(comLojaHtml, /chat\.whatsapp\.com\/GTqeJJk46N4KnJWGDGtfIp/);
+  const cards = comLojaHtml.match(/class="offer-consult-card"/g) ?? [];
+  assert.ok(cards.length >= 8 && cards.length <= 12, `esperava 8 a 12 ofertas, veio ${cards.length}`);
 });
