@@ -9,21 +9,27 @@ export type InboundWhatsAppMessage = {
   phoneNumberId?: string;
 };
 
+type MensagemWebhook = {
+  id?: string;
+  type?: string;
+  from?: string;
+  from_user_id?: string;
+  to?: string;
+  to_user_id?: string;
+  timestamp?: string;
+  text?: { body?: string };
+  button?: { text?: string };
+  interactive?: { button_reply?: { title?: string }; list_reply?: { title?: string } };
+};
+
 type WhatsAppChangeValue = {
   metadata?: {
     display_phone_number?: string;
     phone_number_id?: string;
   };
-  contacts?: Array<{ wa_id?: string; profile?: { name?: string } }>;
-  messages?: Array<{
-    id?: string;
-    type?: string;
-    from?: string;
-    timestamp?: string;
-    text?: { body?: string };
-    button?: { text?: string };
-    interactive?: { button_reply?: { title?: string }; list_reply?: { title?: string } };
-  }>;
+  contacts?: Array<{ wa_id?: string; user_id?: string; profile?: { name?: string; username?: string } }>;
+  messages?: MensagemWebhook[];
+  message_echoes?: MensagemWebhook[];
   statuses?: Array<{ id?: string; status?: string }>;
 };
 
@@ -56,7 +62,7 @@ export function resolveUnitFromWhatsApp(meta: {
   return "unknown";
 }
 
-function* inboundValues(payload: unknown) {
+function* whatsappChanges(payload: unknown) {
   if (!payload || typeof payload !== "object") return;
   const root = payload as {
     object?: string;
@@ -65,36 +71,41 @@ function* inboundValues(payload: unknown) {
   if (root.object && root.object !== "whatsapp_business_account") return;
   for (const entry of Array.isArray(root.entry) ? root.entry : []) {
     for (const change of Array.isArray(entry?.changes) ? entry.changes : []) {
-      if (!change) continue;
-      if (change.field && change.field !== "messages") continue;
-      const value = change.value;
-      if (!Array.isArray(value?.messages)) continue;
-      const unitId = resolveUnitFromWhatsApp({
-        displayPhone: value.metadata?.display_phone_number,
-        phoneNumberId: value.metadata?.phone_number_id,
-      });
-      for (const message of value.messages) {
-        if (typeof message?.id !== "string" || !message.id) continue;
-        yield { message, unitId, value };
-      }
+      if (change?.value) yield { field: change.field, value: change.value };
+    }
+  }
+}
+
+function* inboundValues(payload: unknown) {
+  for (const { field, value } of whatsappChanges(payload)) {
+    if ((field && field !== "messages") || !Array.isArray(value.messages)) continue;
+    const unitId = resolveUnitFromWhatsApp({
+      displayPhone: value.metadata?.display_phone_number,
+      phoneNumberId: value.metadata?.phone_number_id,
+    });
+    for (const message of value.messages) {
+      if (typeof message?.id !== "string" || !message.id) continue;
+      yield { message, unitId, value, id: message.id };
     }
   }
 }
 
 export function extractInboundMessages(payload: unknown): InboundWhatsAppMessage[] {
-  return Array.from(inboundValues(payload), ({ message, unitId, value }) => ({
-    id: message.id!,
+  return Array.from(inboundValues(payload), ({ message, unitId, value, id }) => ({
+    id,
     type: message.type || "unknown",
     unitId,
     phoneNumberId: value.metadata?.phone_number_id,
   }));
 }
 
-export type EntradaCrmWhatsApp = {
+export type MensagemCrmWhatsApp = {
   id: string;
   unidade: Unit["id"];
   canal: string;
   telefone: string;
+  bsuid: string;
+  tipo: "entrada" | "celular";
   nome: string;
   texto: string;
   criadaEm: string;
@@ -110,32 +121,54 @@ const TIPOS_MIDIA: Record<string, string> = {
   video: "Vídeo",
 };
 
-export function extrairEntradasCrm(payload: unknown, agora = Date.now()): EntradaCrmWhatsApp[] {
-  const entradas: EntradaCrmWhatsApp[] = [];
-  for (const { message, unitId, value } of inboundValues(payload)) {
+export const WHATSAPP_TELEFONE = /^\d{8,15}$/;
+export const WHATSAPP_BSUID = /^[A-Z]{2}\.\d{1,32}$/;
+
+export function extrairMensagensCrm(payload: unknown, agora = Date.now()): MensagemCrmWhatsApp[] {
+  const mensagens: MensagemCrmWhatsApp[] = [];
+  for (const { field, value } of whatsappChanges(payload)) {
+    const celular = field === "smb_message_echoes";
+    if (field && field !== "messages" && !celular) continue;
+    const lote = celular ? value.message_echoes : value.messages;
     const canal = value.metadata?.phone_number_id;
-    const telefone = message.from;
-    if (unitId === "unknown" || !canal || !/^\d{5,24}$/.test(canal) ||
-        !telefone || !/^\d{8,15}$/.test(telefone) || message.type === "reaction") continue;
-    const timestamp = Number(message.timestamp) * 1000;
-    if (!Number.isFinite(timestamp) || timestamp <= 0) continue;
-    const contato = Array.isArray(value.contacts) ? value.contacts.find((item) => item?.wa_id === telefone) : undefined;
-    const nome = typeof contato?.profile?.name === "string" ? contato.profile.name.trim().slice(0, 120) : "";
-    const texto = message.text?.body || message.button?.text ||
-      message.interactive?.button_reply?.title || message.interactive?.list_reply?.title;
-    entradas.push({
-      id: message.id!,
-      unidade: unitId,
-      canal,
-      telefone,
-      nome,
-      texto: typeof texto === "string" && texto.trim()
-        ? texto.slice(0, 4096)
-        : `[${TIPOS_MIDIA[message.type ?? ""] || "Mensagem sem texto"}]`,
-      criadaEm: new Date(Math.min(timestamp, agora)).toISOString(),
+    if (!Array.isArray(lote) || typeof canal !== "string" || !/^\d{5,24}$/.test(canal)) continue;
+    const unidade = resolveUnitFromWhatsApp({
+      displayPhone: value.metadata?.display_phone_number,
+      phoneNumberId: canal,
     });
+    if (unidade === "unknown") continue;
+    const contatos = Array.isArray(value.contacts) ? value.contacts : [];
+    for (const message of lote) {
+      if (typeof message?.id !== "string" || !message.id || message.type === "reaction") continue;
+      const numero = celular ? message.to : message.from;
+      const identificador = celular ? message.to_user_id : message.from_user_id;
+      const contato = contatos.find((item) => item && ((numero && item.wa_id === numero) ||
+        (identificador && item.user_id === identificador))) ?? (!celular && lote.length === 1 ? contatos[0] : undefined);
+      const telefone = numero || contato?.wa_id || "";
+      const bsuid = identificador || contato?.user_id || "";
+      const telefoneValido = WHATSAPP_TELEFONE.test(telefone) ? telefone : "";
+      const bsuidValido = WHATSAPP_BSUID.test(bsuid) ? bsuid : "";
+      const timestamp = Number(message.timestamp) * 1000;
+      if ((!telefoneValido && !bsuidValido) || !Number.isFinite(timestamp) || timestamp <= 0) continue;
+      const nome = contato?.profile?.name || contato?.profile?.username || "";
+      const texto = message.text?.body || message.button?.text ||
+        message.interactive?.button_reply?.title || message.interactive?.list_reply?.title;
+      mensagens.push({
+        id: message.id,
+        unidade,
+        canal,
+        telefone: telefoneValido,
+        bsuid: bsuidValido,
+        tipo: celular ? "celular" : "entrada",
+        nome: typeof nome === "string" ? nome.trim().slice(0, 120) : "",
+        texto: typeof texto === "string" && texto.trim()
+          ? texto.slice(0, 4096)
+          : `[${TIPOS_MIDIA[message.type ?? ""] || "Mensagem sem texto"}]`,
+        criadaEm: new Date(Math.min(timestamp, agora)).toISOString(),
+      });
+    }
   }
-  return entradas;
+  return mensagens;
 }
 
 function toHex(buffer: ArrayBuffer) {
@@ -178,7 +211,7 @@ export async function sendWhatsAppText(phoneNumberId: string, to: string, body: 
     },
     body: JSON.stringify({
       messaging_product: "whatsapp",
-      to: to.replace(/\D/g, ""),
+      ...(WHATSAPP_BSUID.test(to) ? { recipient_type: "individual", recipient: to } : { to }),
       type: "text",
       text: { preview_url: false, body },
     }),

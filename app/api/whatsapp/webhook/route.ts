@@ -4,10 +4,10 @@ import {
 } from "../../../metrics-store";
 import {
   extractInboundMessages,
-  extrairEntradasCrm,
+  extrairMensagensCrm,
   verifyWhatsAppSignature,
 } from "../../../whatsapp-cloud";
-import { crmWhatsAppHabilitado, registrarEntradasCrm } from "../../../whatsapp-crm-store";
+import { crmWhatsAppHabilitado, registrarMensagensCrm } from "../../../whatsapp-crm-store";
 
 export async function GET(request: Request) {
   const url = new URL(request.url);
@@ -61,7 +61,7 @@ export async function POST(request: Request) {
 
   if (crmWhatsAppHabilitado()) {
     try {
-      await registrarEntradasCrm(extrairEntradasCrm(payload));
+      await registrarMensagensCrm(extrairMensagensCrm(payload));
     } catch {
       // Permite que a Meta tente novamente, sem registrar conteúdo pessoal no log.
       console.error("[whatsapp-crm] Falha ao armazenar entrada.");
