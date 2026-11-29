@@ -4484,4 +4484,27 @@ html body .pv-card .pv-esgotado.pv-esgotado {
   color: #000000 !important;
   box-shadow: none !important;
 }
+/* COR-33: estado desabilitado sem cinza nem opacidade baixa (contorno tracejado preto sobre branco, 21:1). */
+html body :is(.fluxo-botao, .fluxo-pix-escolher, .reserva-botao, .offer-alerts-button):disabled,
+html body main#conteudo .fluxo-reserva .fluxo-resumo .fluxo-botao.fluxo-botao-resumo.fluxo-botao-resumo:disabled {
+  border: 2px dashed #000000 !important;
+  background: #ffffff !important;
+  color: #000000 !important;
+  opacity: 1 !important;
+  box-shadow: none !important;
+  cursor: not-allowed !important;
+}
+html body :is(.fluxo-botao, .fluxo-pix-escolher, .reserva-botao, .offer-alerts-button):disabled * {
+  color: #000000 !important;
+}
+/* COR-31: fotos de produto sempre sobre fundo branco limpo. */
+html body :is(.pv-foto, .pv-foto img, .pd-foto, .pd-foto img, .prod-foto, .prod-foto img) {
+  background: #ffffff !important;
+  background-color: #ffffff !important;
+}
+/* COR-11 / A-08: foco visível com contraste >= 3:1 nos botões principais. */
+html body :is(.pv-adicionar, .fluxo-botao, .reserva-botao, .plano-b-cta, .lp-cta):focus-visible {
+  outline: 3px solid #000000 !important;
+  outline-offset: 2px !important;
+}
 }
