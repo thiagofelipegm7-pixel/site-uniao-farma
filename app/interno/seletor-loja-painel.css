@@ -101,12 +101,10 @@ html body .nav-interna .seletor-loja-painel-seta {
 }
 
 html body .nav-interna .seletor-loja-painel-menu {
-  position: absolute;
-  top: calc(100% + 6px);
-  left: 0;
-  z-index: 80;
+  position: fixed;
+  z-index: 200;
   display: grid;
-  min-width: 11.5rem;
+  min-width: 13rem;
   padding: 0.3rem;
   border-radius: 12px;
   background: #ffffff;
@@ -132,18 +130,25 @@ html body .nav-interna .seletor-loja-painel-menu button {
   cursor: pointer;
 }
 
-html body .nav-interna .seletor-loja-painel-menu button:hover,
+html body .nav-interna .seletor-loja-painel-menu button:hover {
+  background: #eaf4f2;
+}
+
 html body .nav-interna .seletor-loja-painel-menu button:focus-visible {
   background: #eaf4f2;
-  outline: none;
+  outline: 3px solid #14736b;
+  outline-offset: 2px;
 }
 
 html body .nav-interna .seletor-loja-painel-menu button.is-ativa {
   font-weight: 800;
 }
 
-html body .nav-interna:has(.seletor-loja-painel--aberto) {
+html body .nav-interna:has(.seletor-loja-painel--aberto),
+html body .nav-interna--recolhida:has(.seletor-loja-painel--aberto) {
   overflow: visible !important;
+  overflow-x: visible !important;
+  overflow-y: visible !important;
 }
 
 /* Menu recolhido: o logo some, e o chip vira só a inicial, com o menu à direita. */
@@ -177,10 +182,6 @@ html body .nav-interna:has(.seletor-loja-painel--aberto) {
     justify-content: center;
   }
 
-  html body .nav-interna--recolhida .seletor-loja-painel-menu {
-    top: 0;
-    left: calc(100% + 8px);
-  }
 }
 
 @media (max-width: 860px) {

@@ -67,7 +67,7 @@ test("seletor do painel: fica na barra lateral, lembra a loja e não mexe na aut
   assert.match(seletor, /aria-expanded/);
   assert.match(seletor, /role="menu"/);
   assert.match(seletor, /rotuloCurtoLojaPainel/);
-  assert.match(seletor, /title=\{completo\}/);
+  assert.match(seletor, /title=\{pronta \? completo : undefined\}/);
   assert.match(seletor, /Trocar loja: \$\{completo\}/);
   assert.match(seletor, /data-loja-painel/);
   assert.match(seletor, /rotuloLojaPainel\(id\)/);
@@ -77,6 +77,8 @@ test("seletor do painel: fica na barra lateral, lembra a loja e não mexe na aut
   assert.match(css, /grid-template-columns/);
   assert.match(css, /grid-column: 2/);
   assert.match(css, /seletor-loja-painel-chip/);
+  assert.match(css, /position: fixed/);
+  assert.match(seletor, /atualizarPosicaoMenu/);
   assert.doesNotMatch(css, /seletor-loja-painel-opcoes/);
   assert.match(nav, /União Farma Drogaria e Perfumaria/);
   const fotosCss = await readFile(new URL("../app/components/painel-fotos.css", import.meta.url), "utf8");
@@ -84,10 +86,27 @@ test("seletor do painel: fica na barra lateral, lembra a loja e não mexe na aut
   assert.doesNotMatch(fotosCss, /html body \.nav-interna \.marca-uf-pe \{ display: none !important; \}/);
   assert.match(hook, /PAINEL_LOJA_STORAGE_KEY/);
   assert.match(hook, /localStorage/);
+  assert.match(hook, /useSyncExternalStore/);
+  assert.match(hook, /addEventListener\("storage"/);
+  assert.match(hook, /PAINEL_LOJA_EVENTO/);
+  assert.match(hook, /pronta/);
+  assert.match(hook, /lojaPainelValida/);
+  assert.match(seletor, /ArrowDown/);
+  assert.match(seletor, /ArrowUp/);
+  assert.match(seletor, /Escape/);
+  assert.match(seletor, /chip\.current\?\.focus/);
+  assert.match(seletor, /data-loja-painel-atual/);
+  assert.match(seletor, /data-loja-painel-pronta/);
+  assert.match(css, /outline: 3px solid #14736b/);
+  assert.match(layout, /painel-inicio\.css/);
+  assert.doesNotMatch(nav, /painel-inicio\.css/);
   assert.match(inicio, /temEstoque/);
+  assert.match(inicio, /pronta/);
   assert.match(inicio, /AvisoEstoquePainel/);
   assert.match(inicio, /buildWhatsAppUrl/);
   assert.match(corpo, /rotaPainelPrecisaEstoque/);
+  assert.match(corpo, /pronta/);
+  assert.match(corpo, /data-loja-painel-pendente/);
   assert.match(corpo, /AvisoEstoquePainel/);
   assert.match(aviso, /AVISO_ESTOQUE_PAINEL/);
   assert.doesNotMatch(aviso, /\d+\s*(unidades|itens|produtos)/i);
@@ -95,4 +114,19 @@ test("seletor do painel: fica na barra lateral, lembra a loja e não mexe na aut
   assert.match(middleware, /\/interno\/entrar/);
   assert.match(auth, /createStaffSession/);
   assert.match(auth, /__Host-uf_staff/);
+});
+
+test("valores inválidos no armazenamento caem na Nações, e o aviso cobre as telas com estoque", () => {
+  assert.equal(lojaPainelValida("nacoes"), "nacoes");
+  assert.equal(lojaPainelValida("fatima"), "fatima");
+  assert.equal(lojaPainelValida("ITACOLOMI"), null);
+  assert.equal(lojaPainelValida("null"), null);
+  assert.equal(lojaPainelValida("undefined"), null);
+  assert.equal(lojaPainelValida("  nacoes  "), null);
+  for (const rota of ["/interno/fotos", "/interno/catalogo", "/interno/estoque", "/interno/revisao", "/interno/vendas", "/interno/crm", "/interno/entregas", "/interno/metricas", "/interno/pedidos", "/interno/pre-vendas", "/interno/cestas", "/interno/recompra"]) {
+    assert.equal(rotaPainelPrecisaEstoque(rota), true, rota);
+  }
+  for (const rota of ["/interno", "/interno/publicidade", "/interno/erros", "/interno/entrar", "/interno/avaliacoes"]) {
+    assert.equal(rotaPainelPrecisaEstoque(rota), false, rota);
+  }
 });

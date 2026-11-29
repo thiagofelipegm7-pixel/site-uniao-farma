@@ -3,6 +3,7 @@ import NavInterna from "../components/NavInterna";
 import CorpoPainelLoja from "./CorpoPainelLoja";
 import { LojaPainelProvider } from "./usarLojaPainel";
 import "./interno.css";
+import "../components/painel-inicio.css";
 // Barra lateral (telas largas) e menu do celular: o mesmo layout em todas as telas internas.
 import "../components/painel-fotos.css";
 import "./polimento.css";
