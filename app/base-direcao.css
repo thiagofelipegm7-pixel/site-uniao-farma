@@ -4507,6 +4507,15 @@ html body :is(.pv-adicionar, .fluxo-botao, .reserva-botao, .plano-b-cta, .lp-cta
   outline: 3px solid #000000 !important;
   outline-offset: 2px !important;
 }
+/* COR-36: preservação de contornos e foco no modo de Alto Contraste do sistema (Windows/Android). */
+@media (forced-colors: active) {
+  html body :is(.pv-adicionar, .fluxo-botao, .reserva-botao, .plano-b-cta, .lp-cta, .catalogo-limpar-vazio) {
+    border: 1px solid ButtonText !important;
+  }
+  html body :is(.pv-adicionar, .fluxo-botao, .reserva-botao, .plano-b-cta, .lp-cta, .catalogo-limpar-vazio):focus-visible {
+    outline: 3px solid Highlight !important;
+  }
+}
 /* "Complete o kit" (página de produto): cartões brancos com sombra suave, sem a linha cinza de cima, sem borda e sem fundo esverdeado;
  * texto e preço em preto; foco preto de 3 px (o verde-água do foco ficava abaixo de 3:1 sobre branco, A-08). COR-01, COR-02, COR-04. */
 html body .completa-kit {
