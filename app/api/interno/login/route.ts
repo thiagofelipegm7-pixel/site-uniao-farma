@@ -64,7 +64,7 @@ export async function POST(request: Request) {
 
   attemptStore().delete(key);
   const response = NextResponse.redirect(new URL(safeNext, request.url), { status: 303 });
-  response.cookies.set(STAFF_COOKIE, await createStaffSession(), {
+  response.cookies.set(STAFF_COOKIE, await createStaffSession(user.trim()), {
     httpOnly: true,
     sameSite: "strict",
     secure: true,

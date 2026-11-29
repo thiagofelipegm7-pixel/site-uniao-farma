@@ -17,6 +17,9 @@ const servidor = spawn(process.execPath, [vite, "--mode", "crm-local", "--host",
     STAFF_USER: "demo",
     STAFF_PASSWORD: "uniao-demo-local",
     STAFF_SECRET: randomUUID(),
+    STAFF_ACCOUNTS_JSON: JSON.stringify([
+      { usuario: "demo2", nome: "Segundo atendente demo", senha: "uniao-demo-local-2" },
+    ]),
   },
 });
 

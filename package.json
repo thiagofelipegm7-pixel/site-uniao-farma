@@ -19,7 +19,8 @@
     "lint": "eslint app tests scripts worker db --ignore-pattern dist --ignore-pattern .next --ignore-pattern build --ignore-pattern work --ignore-pattern outputs --ignore-pattern .wrangler",
     "typecheck": "tsc --noEmit -p tsconfig.app.json",
     "db:generate": "drizzle-kit generate",
-    "busca:casos": "node --experimental-strip-types --import ./tests/ts-resolve-hook.mjs scripts/busca-casos.mjs"
+    "busca:casos": "node --experimental-strip-types --import ./tests/ts-resolve-hook.mjs scripts/busca-casos.mjs",
+    "test:crm": "node --experimental-strip-types --import ./tests/ts-resolve-hook.mjs --test tests/whatsapp-crm.test.mjs tests/staff-auth.test.mjs tests/interno-unificado.test.mjs"
   },
   "dependencies": {
     "@tesseract.js-data/por": "^1.0.0",
