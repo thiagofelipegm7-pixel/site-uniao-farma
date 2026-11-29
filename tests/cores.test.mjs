@@ -76,6 +76,7 @@ test("COR-01..COR-40: CORES.md documenta paleta, matriz AAA, exceções (EC-01/E
   assert.match(cores, /COR-37/);
   assert.match(cores, /COR-40/);
   assert.match(cores, /EC-01/);
+  assert.match(cores, /EC-03/);
   assert.match(cores, /--uf-muted/);
   assert.match(claude, /@CORES\.md/);
 });
@@ -96,6 +97,7 @@ test("COR-11/COR-31/COR-33/COR-36: base-direcao.css garante disabled sem cinza, 
   assert.match(base, /:disabled[\s\S]*opacity:\s*1 !important/);
   assert.match(base, /\.pv-foto[\s\S]*background:\s*#ffffff !important/);
   assert.match(base, /:focus-visible[\s\S]*outline:\s*3px solid #000000 !important/);
+  assert.match(base, /\.pv-card--esgotado[\s\S]*opacity:\s*1 !important/);
   assert.match(base, /@media \(forced-colors: active\)/);
 });
 

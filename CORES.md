@@ -140,6 +140,7 @@ Toda decisão cromática voltada à conversão deve respeitar o limite legal (`R
 | --- | --- | --- | --- | --- |
 | `EC-01` | Banner de cookies (`AnalyticsConsent.tsx` / `base-direcao.css`) | `COR-01` (paleta de 5 cores) | Usa `#04564f` e `#086f66` travados por `tests/cookies-banner.test.mjs` | Contraste > 8,9:1 (AAA), alvos ≥ 48 px (`A-10`) e botão de recusa com o mesmo destaque (`COR-29`) |
 | `EC-02` | Ícone oficial do WhatsApp (`#25D366`) e selo da Anvisa | `COR-01` / `COR-09` | Identidade visual oficial de terceiros | Restrito ao SVG do ícone; nunca usado como fundo de botão ou cartão |
+| `EC-03` | Tema sazonal Black Friday (`app/tema-black-friday.css`) | `COR-01` / `COR-07` | Destaque dourado `#FFC400` sobre `#000000` aprovado pelo proprietário em 27/11/2026 e travado por `tests/tema-black-friday.test.mjs` | Contraste 12,9:1 (AAA), sem vermelho e sem alteração de layout (CLS 0) |
 
 ---
 

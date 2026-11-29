@@ -3662,7 +3662,8 @@ html body footer.rodape.rodape .rodape-logo,
 html body footer.rodape.rodape .rodape-bloco a {
   min-height: 48px !important;
 }
-html body footer.rodape.rodape .rodape-bloco a:not(.rodape-logo) {
+html body footer.rodape.rodape .rodape-bloco a:not(.rodape-logo),
+html body footer.rodape.rodape .rodape-logo {
   display: inline-flex !important;
   align-items: center !important;
 }
@@ -3766,6 +3767,10 @@ html body .pos-clique-whats {
  * Texto preto puro sobe o contraste de ~17:1 para 21:1 (A-01). Nada muda de tamanho nem de posição.
  * Fica de fora o banner de cookies (#086f66): cor da farmácia travada por tests/cookies-banner.test.mjs. */
 html body .skip-link {
+  display: inline-flex !important;
+  align-items: center !important;
+  min-height: 48px !important;
+  min-width: 48px !important;
   border: 0 !important;
 }
 html body .reserva-contador-bolha.reserva-contador-bolha {
@@ -4506,6 +4511,12 @@ html body :is(.pv-foto, .pv-foto img, .pd-foto, .pd-foto img, .prod-foto, .prod-
 html body :is(.pv-adicionar, .fluxo-botao, .reserva-botao, .plano-b-cta, .lp-cta):focus-visible {
   outline: 3px solid #000000 !important;
   outline-offset: 2px !important;
+}
+/* A-01 / COR-38: cartão esgotado mantém texto preto puro sem opacity < 1 (21:1 AAA; aviso vem da pílula Esgotado). */
+html body .pv-card--esgotado,
+html body .pv-card--esgotado :is(.pv-corpo, .pv-texto, .pv-nome, .pv-nome-palavra, .pv-preco, .pv-atrib-linha) {
+  opacity: 1 !important;
+  color: #000000 !important;
 }
 /* COR-36: preservação de contornos e foco no modo de Alto Contraste do sistema (Windows/Android). */
 @media (forced-colors: active) {
