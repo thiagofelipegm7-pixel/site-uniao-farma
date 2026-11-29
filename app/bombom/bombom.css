@@ -1,15 +1,134 @@
-/* Página da campanha do cartão com bombom. Reusa o botão WhatsApp e o herói das ofertas.
-   Sem cores novas: só o que o botão e o layout do site já usam. */
+/* Página da campanha do cartão: primeira tela enxuta no celular, CTA do grupo sempre à mão.
+   Sem cores novas: o verde é o do botão WhatsApp que o site já usa. */
+
+@layer base-direcao {
+/* Tira o que desvia a pessoa antes do convite: faixa, menu completo e o botão flutuante. */
+html body:has(.bombom-page) .faixa-black-friday,
+html[data-tema="black-friday"] body:has(.bombom-page) .faixa-black-friday,
+html[data-tema="black-friday"] body:has(.bombom-page) > .faixa-black-friday,
+html body:has(.bombom-page) .whatsapp-fab {
+  display: none !important;
+}
+
+/* O CTA da campanha precisa do verde do WhatsApp (e do ícone claro), mesmo com a direção preta da página de ofertas. */
+html body .bombom-page a.button.button-whatsapp,
+html body .offers-page.bombom-page a.button.button-whatsapp,
+html body .offers-page.bombom-page a.button.button-whatsapp:hover,
+html body .offers-page.bombom-page a.button.button-whatsapp:active,
+html body .bombom-page a.button.button-whatsapp:hover,
+html body .bombom-page a.button.button-whatsapp:active {
+  background: #0f7a33 !important;
+  background-color: #0f7a33 !important;
+  color: #ffffff !important;
+  border: 0 solid #0f7a33 !important;
+}
+html body .bombom-page a.button.button-whatsapp :is(svg, svg *),
+html body .offers-page.bombom-page a.button.button-whatsapp :is(svg, svg *) {
+  color: #ffffff !important;
+  stroke: #ffffff !important;
+  fill: none !important;
+}
+html body .bombom-page a.button.button-whatsapp svg path[fill]:not([fill="none"]),
+html body .offers-page.bombom-page a.button.button-whatsapp svg path[fill]:not([fill="none"]) {
+  fill: #ffffff !important;
+}
+
+.bombom-marca {
+  margin: 0;
+  padding: 0.85rem 1.25rem 0;
+  text-align: center;
+}
+
+.bombom-marca p {
+  margin: 0;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.bombom-marca span {
+  display: block;
+  font-weight: 500;
+  font-size: 0.85em;
+}
+
+.bombom-page .bombom-hero .hero-inner {
+  min-height: 0 !important;
+}
+.bombom-page .bombom-hero,
+.bombom-page.offers-page .bombom-hero {
+  padding-top: 0.75rem !important;
+  padding-bottom: 1rem !important;
+}
+
+.bombom-page .bombom-hero .hero-inner,
+.bombom-page .bombom-hero .hero-copy {
+  display: block !important;
+  width: 100%;
+  max-width: 28rem;
+  margin: 0 auto;
+  text-align: center;
+  grid-template-columns: none !important;
+}
+
+.bombom-page .bombom-hero .hero-copy h1 {
+  max-width: 14ch;
+  margin: 0 auto;
+  font-size: clamp(1.7rem, 7vw, 2.25rem);
+  line-height: 1.15;
+  text-wrap: balance;
+}
+
+.bombom-loja {
+  margin: 0.4rem 0 0;
+  font-size: 0.95rem;
+}
+
+.bombom-valor {
+  margin: 0.85rem 0 1.1rem !important;
+  font-size: 1.05rem !important;
+  line-height: 1.35 !important;
+  text-wrap: pretty;
+}
 
 .bombom-cta {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.6rem;
-  min-height: 48px;
+  min-height: 56px;
   width: 100%;
   max-width: 28rem;
   font-weight: 700;
+  font-size: 1.05rem;
+  text-align: center;
+  text-wrap: balance;
+}
+
+html body .bombom-page .bombom-confianca {
+  list-style: none !important;
+  margin: 1.15rem 0 0 !important;
+  padding: 0 !important;
+  text-align: left;
+}
+
+html body .bombom-page .bombom-confianca li {
+  position: relative;
+  margin: 0;
+  padding: 0.28rem 0 0.28rem 1.75rem !important;
+  line-height: 1.4;
+  text-align: left !important;
+}
+
+html body .bombom-page .bombom-confianca li::before {
+  content: "✓";
+  position: absolute;
+  left: 0;
+  top: 0.42em;
+  width: 1.15em;
+  color: #0f7a33;
+  font-size: 0.82em;
+  font-weight: 700;
+  line-height: 1;
   text-align: center;
 }
 
@@ -17,6 +136,44 @@
   margin-top: 1.25rem;
 }
 
-.bombom-loja {
-  margin: 0.5rem 0 0;
+/* Escondido até o botão do topo sair da tela (classe is-visivel via IntersectionObserver). */
+.bombom-cta-fixo {
+  display: none;
+}
+
+@media (max-width: 860px) {
+  .bombom-cta-fixo.is-visivel {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 1200;
+    display: flex;
+    justify-content: center;
+    padding: 0.65rem 1rem calc(0.65rem + env(safe-area-inset-bottom, 0px));
+    background: var(--background, #fff);
+    border-top: 1px solid currentColor;
+  }
+
+  .bombom-cta-fixo .bombom-cta {
+    min-height: 52px;
+    font-size: 1rem;
+  }
+
+  /* O aviso de cookies precisa dos toques; o botão do topo já cobre a primeira tela. */
+  body.cookie-banner-visible .bombom-cta-fixo {
+    display: none !important;
+  }
+}
+
+@media (min-width: 861px) {
+  .bombom-cta-fixo {
+    display: none;
+  }
+
+  .bombom-page .bombom-hero .hero-copy h1 {
+    max-width: none;
+  }
+}
+
 }

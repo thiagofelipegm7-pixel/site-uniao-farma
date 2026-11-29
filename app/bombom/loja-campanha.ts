@@ -10,7 +10,7 @@ export const BOMBOM_UTM = {
 } as const;
 
 /** Quantos cards de oferta a página do cartão mostra (os demais ficam em /ofertas). */
-export const BOMBOM_OFERTAS_LIMITE = 12;
+export const BOMBOM_OFERTAS_LIMITE = 6;
 
 export type LojaCampanha = "fatima" | "nacoes-unidas" | "itacolomi";
 
