@@ -34,3 +34,11 @@ test("paleta: pílula Esgotado dos cartões em preto sobre branco, sem borda nem
   const base = await ler("app/base-direcao.css");
   assert.match(base, /\.pv-card \.pv-esgotado\.pv-esgotado \{\s*border: 0 !important;\s*background: #ffffff !important;\s*color: #000000 !important;\s*box-shadow: none !important;/);
 });
+
+test("paleta: bloco Complete o kit em branco e preto, sem linha cinza, sem fundo esverdeado e com foco preto", async () => {
+  const base = await ler("app/base-direcao.css");
+  assert.match(base, /html body \.completa-kit \{\s*border-top: 0 !important;\s*\}/);
+  assert.match(base, /\.completa-kit \.completa-kit-item \{\s*border: 0 !important;\s*background: #ffffff !important;\s*color: #000000 !important;/);
+  assert.match(base, /\.completa-kit :is\(h2, \.completa-kit-nome, \.completa-kit-preco\) \{\s*color: #000000 !important;/);
+  assert.match(base, /\.completa-kit \.completa-kit-item:focus-visible \{\s*outline: 3px solid #000000 !important;/); // A-08: o foco verde-água ficava abaixo de 3:1
+});
