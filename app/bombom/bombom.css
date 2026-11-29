@@ -1,0 +1,42 @@
+/* Página da campanha do cartão com bombom. Reusa o botão WhatsApp e o herói das ofertas.
+   Sem cores novas: só o que o botão e o layout do site já usam. */
+
+.bombom-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  min-height: 48px;
+  width: 100%;
+  max-width: 28rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+.bombom-cta-lista {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  max-width: 28rem;
+}
+
+.bombom-beneficio {
+  margin: 1.25rem 0 0;
+  padding: 0.9rem 1rem;
+  border: 2px dashed currentColor;
+  max-width: 36rem;
+}
+
+.bombom-beneficio-aviso {
+  display: block;
+  font-size: 0.85em;
+  margin-top: 0.35rem;
+}
+
+.bombom-ofertas-mais {
+  margin-top: 1.25rem;
+}
+
+.bombom-loja {
+  margin: 0.5rem 0 0;
+}
