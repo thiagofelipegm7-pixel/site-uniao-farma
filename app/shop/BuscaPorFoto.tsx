@@ -42,7 +42,7 @@ export default function BuscaPorFoto() {
   return (
     <div style={{ padding: "1rem", textAlign: "center", maxWidth: "400px", margin: "0 auto" }}>
       <h1 style={{ fontSize: "1.3rem", marginBottom: "0.5rem" }}>Buscar por foto</h1>
-      <p style={{ color: "#3e4b49", fontSize: "0.9rem", marginBottom: "1rem" }}>
+      <p style={{ color: "#000000", fontSize: "0.9rem", marginBottom: "1rem" }}>
         Tire uma foto do produto ou da receita. O texto será lido automaticamente.
       </p>
 
@@ -63,10 +63,10 @@ export default function BuscaPorFoto() {
           type="button"
           onClick={() => inputRef.current?.click()}
           style={{
-            background: "#0e7370",
-            color: "#fff",
+            background: "#000000",
+            color: "#ffffff",
             border: 0,
-            borderRadius: "12px",
+            borderRadius: "999px",
             padding: "1rem 2rem",
             fontSize: "1rem",
             fontWeight: 700,
@@ -78,13 +78,13 @@ export default function BuscaPorFoto() {
       ) : (
         <div>
           <img src={preview} alt="Prévia" style={{ maxWidth: "220px", borderRadius: "8px", marginBottom: "1rem" }} />
-          {buscando && <p style={{ color: "#0e7370" }}>Lendo o texto da imagem...</p>}
-          {texto && <p style={{ color: "#0e7370", fontWeight: 600 }}>Encontrado: “{texto}”</p>}
-          {erro && <p style={{ color: "#c62828" }}>{erro}</p>}
+          {buscando && <p style={{ color: "#000000" }}>Lendo o texto da imagem...</p>}
+          {texto && <p style={{ color: "#000000", fontWeight: 600 }}>Encontrado: “{texto}”</p>}
+          {erro && <p role="alert" style={{ color: "#000000", borderLeft: "4px solid #b3261e", paddingLeft: "0.5rem", textAlign: "left" }}>{erro}</p>}
           <button
             type="button"
             onClick={() => { setPreview(null); setTexto(null); setErro(null); }}
-            style={{ marginTop: "0.75rem", background: "transparent", border: "1px solid #ccc", borderRadius: "6px", padding: "0.4rem 0.8rem", cursor: "pointer" }}
+            style={{ marginTop: "0.75rem", background: "#ffffff", color: "#000000", border: "2px solid #000000", borderRadius: "999px", padding: "0.45rem 0.9rem", fontWeight: 700, cursor: "pointer" }}
           >
             Outra foto
           </button>

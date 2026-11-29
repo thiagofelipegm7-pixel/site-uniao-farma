@@ -53,8 +53,8 @@ export default function AssistenteVoz() {
           width: "64px",
           height: "64px",
           borderRadius: "50%",
-          background: ouvindo ? "#c62828" : "#0e7370",
-          color: "#fff",
+          background: ouvindo ? "#b3261e" : "#000000",
+          color: "#ffffff",
           border: 0,
           fontSize: "1.5rem",
           cursor: "pointer",
@@ -63,7 +63,7 @@ export default function AssistenteVoz() {
       >
         {ouvindo ? "●" : "🎤"}
       </button>
-      <p style={{ fontSize: "0.85rem", color: "#3e4b49", marginTop: "0.5rem" }}>
+      <p style={{ fontSize: "0.85rem", color: "#000000", marginTop: "0.5rem" }}>
         {ouvindo ? "Ouvindo..." : "Toque para falar"}
       </p>
       {texto && <p style={{ fontSize: "0.9rem" }}>“{texto}”</p>}

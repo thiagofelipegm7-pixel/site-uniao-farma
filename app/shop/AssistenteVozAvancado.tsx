@@ -67,13 +67,13 @@ export default function AssistenteVozAvancado() {
         aria-label="Assistente de voz"
         style={{
           width: "56px", height: "56px", borderRadius: "50%",
-          background: ouvindo ? "#c62828" : "#0e7370",
-          color: "#fff", border: 0, fontSize: "1.4rem", cursor: "pointer",
+          background: ouvindo ? "#b3261e" : "#000000",
+          color: "#ffffff", border: 0, fontSize: "1.4rem", cursor: "pointer",
         }}
       >
         {ouvindo ? "●" : "🎤"}
       </button>
-      <p style={{ fontSize: "0.75rem", color: "#666", margin: "0.25rem 0 0" }}>
+      <p style={{ fontSize: "0.75rem", color: "#000000", margin: "0.25rem 0 0" }}>
         {ouvindo ? "Ouvindo..." : "Diga: adiciona dipirona"}
       </p>
       {ultimo && <p style={{ fontSize: "0.8rem" }}>“{ultimo}”</p>}

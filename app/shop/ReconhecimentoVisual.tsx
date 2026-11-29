@@ -77,7 +77,7 @@ export default function ReconhecimentoVisual() {
   return (
     <div style={{ padding: "1rem", maxWidth: "500px", margin: "0 auto" }}>
       <h1 style={{ fontSize: "1.3rem", marginBottom: "0.5rem" }}>Reconhecimento visual</h1>
-      <p style={{ color: "#3e4b49", fontSize: "0.9rem", marginBottom: "1rem" }}>
+      <p style={{ color: "#000000", fontSize: "0.9rem", marginBottom: "1rem" }}>
         Tire uma foto da embalagem. O Gemini identifica o produto.
       </p>
 
@@ -98,10 +98,10 @@ export default function ReconhecimentoVisual() {
           type="button"
           onClick={() => inputRef.current?.click()}
           style={{
-            background: "#0e7370",
-            color: "#fff",
+            background: "#000000",
+            color: "#ffffff",
             border: 0,
-            borderRadius: "12px",
+            borderRadius: "999px",
             padding: "1rem 2rem",
             fontSize: "1rem",
             fontWeight: 700,
@@ -114,9 +114,9 @@ export default function ReconhecimentoVisual() {
       ) : (
         <div style={{ textAlign: "center" }}>
           <img src={preview} alt="Prévia" style={{ maxWidth: "200px", borderRadius: "8px", marginBottom: "1rem" }} />
-          {analisando && <p style={{ color: "#0e7370" }}>Identificando com Gemini...</p>}
+          {analisando && <p style={{ color: "#000000" }}>Identificando com Gemini...</p>}
           {identificado && <p style={{ fontWeight: 600 }}>Identificado: “{identificado}”</p>}
-          {erro && <p style={{ color: "#c62828" }}>{erro}</p>}
+          {erro && <p role="alert" style={{ color: "#000000", borderLeft: "4px solid #b3261e", paddingLeft: "0.5rem", textAlign: "left" }}>{erro}</p>}
 
           {resultados.length > 0 && (
             <div style={{ textAlign: "left", marginTop: "1rem" }}>
@@ -130,14 +130,13 @@ export default function ReconhecimentoVisual() {
                     alignItems: "center",
                     gap: "0.75rem",
                     padding: "0.5rem",
-                    borderBottom: "1px solid #eee",
                     textDecoration: "none",
-                    color: "#000",
+                    color: "#000000",
                   }}
                 >
                   {p.foto && <img src={p.foto} alt="" width="40" height="40" style={{ objectFit: "contain" }} />}
                   <span style={{ flex: 1, fontSize: "0.9rem" }}>{p.nome}</span>
-                  <strong style={{ color: "#0e7370" }}>
+                  <strong style={{ color: "#000000" }}>
                     {(p.precoCentavos / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}
                   </strong>
                 </a>
@@ -148,7 +147,7 @@ export default function ReconhecimentoVisual() {
           <button
             type="button"
             onClick={() => { setPreview(null); setResultados([]); setErro(null); setIdentificado(null); }}
-            style={{ marginTop: "1rem", background: "transparent", border: "1px solid #ccc", borderRadius: "6px", padding: "0.4rem 0.8rem", cursor: "pointer" }}
+            style={{ marginTop: "1rem", background: "#ffffff", color: "#000000", border: "2px solid #000000", borderRadius: "999px", padding: "0.45rem 0.9rem", fontWeight: 700, cursor: "pointer" }}
           >
             Outra foto
           </button>

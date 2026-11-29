@@ -24,7 +24,7 @@ export default function HistoricoCompleto() {
     return (
       <div style={{ padding: "2rem", textAlign: "center" }}>
         <p>Nenhum pedido anterior encontrado.</p>
-        <a href="/reserva" style={{ color: "#0e7370" }}>Fazer um pedido</a>
+        <a href="/reserva" style={{ color: "#000000" }}>Fazer um pedido</a>
       </div>
     );
   }
@@ -37,20 +37,20 @@ export default function HistoricoCompleto() {
         try { itens = JSON.parse(p.itens); } catch {}
         const data = new Date(p.criado_em).toLocaleDateString("pt-BR");
         return (
-          <div key={p.id} style={{ border: "1px solid #d3e2df", borderRadius: "10px", padding: "1rem", marginBottom: "0.75rem" }}>
+          <div key={p.id} style={{ background: "#ffffff", boxShadow: "0 2px 10px rgba(0, 0, 0, 0.10)", borderRadius: "10px", padding: "1rem", marginBottom: "0.75rem" }}>
             <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "0.5rem" }}>
               <strong>{data}</strong>
-              <span style={{ color: "#0e7370", fontWeight: 700 }}>{p.total}</span>
+              <span style={{ color: "#000000", fontWeight: 700 }}>{p.total}</span>
             </div>
             <ul style={{ listStyle: "none", padding: 0, margin: "0 0 0.75rem", fontSize: "0.9rem" }}>
               {itens.slice(0, 4).map((item, i) => (
                 <li key={i}>{item.qtd}× {item.nome}</li>
               ))}
-              {itens.length > 4 && <li style={{ color: "#666" }}>+ {itens.length - 4} itens</li>}
+              {itens.length > 4 && <li style={{ color: "#000000" }}>+ {itens.length - 4} itens</li>}
             </ul>
             <a
               href="/reserva"
-              style={{ background: "#0e7370", color: "#fff", padding: "0.4rem 0.9rem", borderRadius: "999px", fontSize: "0.85rem", fontWeight: 700, textDecoration: "none" }}
+              style={{ background: "#000000", color: "#ffffff", padding: "0.4rem 0.9rem", borderRadius: "999px", fontSize: "0.85rem", fontWeight: 700, textDecoration: "none" }}
             >
               Repetir
             </a>

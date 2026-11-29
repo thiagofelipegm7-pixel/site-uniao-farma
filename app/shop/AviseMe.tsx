@@ -8,7 +8,7 @@ export default function AviseMe({ produto }: { produto: string }) {
   const [enviando, setEnviando] = useState(false);
 
   if (enviado) {
-    return <p style={{ fontSize: "0.85rem", color: "#0e7370", margin: "0.5rem 0" }}>Avisaremos quando chegar!</p>;
+    return <p role="status" style={{ fontSize: "0.85rem", color: "#000000", margin: "0.5rem 0" }}>Avisaremos quando chegar!</p>;
   }
 
   return (
@@ -41,12 +41,12 @@ export default function AviseMe({ produto }: { produto: string }) {
         value={email}
         onChange={(e) => setEmail(e.target.value)}
         disabled={enviando}
-        style={{ flex: 1, minWidth: "140px", padding: "0.4rem 0.6rem", border: "1px solid #d3e2df", borderRadius: "6px", fontSize: "0.85rem" }}
+        style={{ flex: 1, minWidth: "140px", padding: "0.4rem 0.6rem", background: "#ffffff", color: "#000000", border: "1px solid #000000", borderRadius: "6px", fontSize: "0.85rem" }}
       />
       <button
         type="submit"
         disabled={enviando}
-        style={{ background: "#0e7370", color: "#fff", border: 0, borderRadius: "6px", padding: "0.4rem 0.75rem", fontWeight: 700, fontSize: "0.8rem" }}
+        style={{ background: "#000000", color: "#ffffff", border: 0, borderRadius: "999px", padding: "0.4rem 0.85rem", fontWeight: 700, fontSize: "0.8rem" }}
       >
         {enviando ? "..." : "Avise-me"}
       </button>

@@ -130,7 +130,7 @@ Toda decisão cromática voltada à conversão deve respeitar o limite legal (`R
 
 - **COR-38 — Proibição de `opacity < 1` em texto e botões públicos:** reduzir `opacity` (ex.: `0.9`, `0.7`, `0.5`) transforma `#000000` em cinza disfarçado, violando `COR-02` e `A-01`. Todo texto e botão público usa `opacity: 1` (exceção apenas para animações transitórias respeitando `prefers-reduced-motion: reduce`).
 - **COR-39 — Limite numérico exato de sombra:** quando permitida (`COR-06`), `box-shadow` usa estritamente `rgba(0, 0, 0, alpha)` com `0.06 <= alpha <= 0.22`, nunca `inset` e nunca RGB diferente de `0, 0, 0`.
-- **COR-40 — Travamento matemático no CI (`tests/cores.test.mjs`):** as razões de contraste das 5 cores oficiais são recalculadas por luminância relativa WCAG 2.2 em cada execução de `npm test`, e os 19 arquivos públicos críticos são auditados automaticamente contra cores inline fora da paleta, `opacity < 1` e tokens legados (`--uf-muted`, `--uf-paper`, `--uf-offer`, `--uf-green`, `--color-teal-`).
+- **COR-40 — Travamento matemático no CI (`tests/cores.test.mjs`):** as razões de contraste das 5 cores oficiais são recalculadas por luminância relativa WCAG 2.2 em cada execução de `npm test`, e os 30 arquivos públicos são auditados automaticamente contra cores inline fora da paleta, `opacity < 1` e tokens legados (`--uf-muted`, `--uf-paper`, `--uf-offer`, `--uf-green`, `--color-teal-`).
 
 ---
 

@@ -23,7 +23,7 @@ export default function CompraRapida() {
   return (
     <div style={{ padding: "1rem", maxWidth: "600px", margin: "0 auto" }}>
       <h1 style={{ fontSize: "1.4rem", marginBottom: "0.5rem" }}>Compra rápida</h1>
-      <p style={{ color: "#3e4b49", marginBottom: "1rem", fontSize: "0.9rem" }}>
+      <p style={{ color: "#000000", marginBottom: "1rem", fontSize: "0.9rem" }}>
         Lista simples para quem já sabe o que quer.
       </p>
       <input
@@ -34,7 +34,9 @@ export default function CompraRapida() {
         style={{
           width: "100%",
           padding: "0.75rem",
-          border: "1px solid #d3e2df",
+          background: "#ffffff",
+          color: "#000000",
+          border: "1px solid #000000",
           borderRadius: "8px",
           marginBottom: "1rem",
           fontSize: "1rem",
@@ -50,12 +52,11 @@ export default function CompraRapida() {
               justifyContent: "space-between",
               gap: "0.75rem",
               padding: "0.75rem 0",
-              borderBottom: "1px solid #eee",
             }}
           >
             <div style={{ flex: 1, minWidth: 0 }}>
               <strong style={{ display: "block", fontSize: "0.9rem" }}>{p.nome}</strong>
-              <span style={{ color: "#0e7370", fontWeight: 700 }}>
+              <span style={{ color: "#000000", fontWeight: 700 }}>
                 {(p.precoCentavos / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}
               </span>
             </div>
@@ -72,7 +73,7 @@ export default function CompraRapida() {
         ))}
       </ul>
       {lista.length === 0 && filtro && (
-        <p style={{ textAlign: "center", color: "#666", marginTop: "2rem" }}>
+        <p style={{ textAlign: "center", color: "#000000", marginTop: "2rem" }}>
           Nenhum produto encontrado.
         </p>
       )}

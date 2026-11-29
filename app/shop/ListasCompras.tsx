@@ -43,7 +43,7 @@ export default function ListasCompras() {
   return (
     <div style={{ padding: "1rem", maxWidth: "500px", margin: "0 auto" }}>
       <h1 style={{ fontSize: "1.3rem", marginBottom: "0.5rem" }}>Minhas listas</h1>
-      <p style={{ color: "#3e4b49", fontSize: "0.9rem", marginBottom: "1rem" }}>
+      <p style={{ color: "#000000", fontSize: "0.9rem", marginBottom: "1rem" }}>
         Crie listas e adicione tudo à cesta de uma vez.
       </p>
 
@@ -54,34 +54,34 @@ export default function ListasCompras() {
           value={nova}
           onChange={(e) => setNova(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && adicionarLista()}
-          style={{ flex: 1, padding: "0.6rem", border: "1px solid #d3e2df", borderRadius: "8px" }}
+          style={{ flex: 1, padding: "0.6rem", background: "#ffffff", color: "#000000", border: "1px solid #000000", borderRadius: "8px" }}
         />
         <button
           type="button"
           onClick={adicionarLista}
-          style={{ background: "#0e7370", color: "#fff", border: 0, borderRadius: "8px", padding: "0.6rem 1rem", fontWeight: 700 }}
+          style={{ background: "#000000", color: "#ffffff", border: 0, borderRadius: "999px", padding: "0.6rem 1.1rem", fontWeight: 700 }}
         >
           Criar
         </button>
       </div>
 
       {listas.length === 0 && (
-        <p style={{ textAlign: "center", color: "#666" }}>Nenhuma lista ainda.</p>
+        <p style={{ textAlign: "center", color: "#000000" }}>Nenhuma lista ainda.</p>
       )}
 
       {listas.map((lista) => (
-        <div key={lista.id} style={{ border: "1px solid #d3e2df", borderRadius: "10px", marginBottom: "0.75rem", overflow: "hidden" }}>
+        <div key={lista.id} style={{ background: "#ffffff", boxShadow: "0 2px 10px rgba(0, 0, 0, 0.10)", borderRadius: "10px", marginBottom: "0.75rem", overflow: "hidden" }}>
           <button
             type="button"
             onClick={() => setAberta(aberta === lista.id ? null : lista.id)}
-            style={{ width: "100%", textAlign: "left", padding: "0.75rem 1rem", background: "#f9fdfc", border: 0, fontWeight: 700, cursor: "pointer" }}
+            style={{ width: "100%", textAlign: "left", padding: "0.75rem 1rem", background: "#ffffff", color: "#000000", border: 0, fontWeight: 700, cursor: "pointer" }}
           >
-            {lista.nome} <small style={{ fontWeight: 400, color: "#666" }}>({lista.itens.length} itens)</small>
+            {lista.nome} <small style={{ fontWeight: 400, color: "#000000" }}>({lista.itens.length} itens)</small>
           </button>
           {aberta === lista.id && (
             <div style={{ padding: "0.75rem 1rem" }}>
               {lista.itens.length === 0 ? (
-                <p style={{ color: "#666", fontSize: "0.85rem" }}>Lista vazia. Adicione produtos da busca ou do catálogo.</p>
+                <p style={{ color: "#000000", fontSize: "0.85rem" }}>Lista vazia. Adicione produtos da busca ou do catálogo.</p>
               ) : (
                 <ul style={{ listStyle: "none", padding: 0, margin: "0 0 0.75rem" }}>
                   {lista.itens.map((item, i) => (
@@ -95,7 +95,7 @@ export default function ListasCompras() {
                 <button
                   type="button"
                   onClick={() => adicionarNaCesta(lista)}
-                  style={{ background: "#0e7370", color: "#fff", border: 0, borderRadius: "999px", padding: "0.5rem 1rem", fontWeight: 700, fontSize: "0.85rem" }}
+                  style={{ background: "#9fe3d6", color: "#000000", border: 0, borderRadius: "999px", padding: "0.5rem 1rem", fontWeight: 700, fontSize: "0.85rem" }}
                 >
                   Adicionar tudo à cesta
                 </button>

@@ -51,9 +51,21 @@ const COMPONENTES_PUBLICOS_CRITICOS = [
   "app/shop/RespostasCompra.tsx",
   "app/shop/PlanoBOfertas.tsx",
   "app/SiteFooter.tsx",
+  "app/shop/ListasCompras.tsx",
+  "app/shop/HistoricoCompleto.tsx",
+  "app/shop/HistoricoPedidos.tsx",
+  "app/shop/CompraRapida.tsx",
+  "app/shop/BuscaPorFoto.tsx",
+  "app/shop/AviseMe.tsx",
+  "app/shop/ReconhecimentoVisual.tsx",
+  "app/shop/SincronizarCesta.tsx",
+  "app/shop/NotificacoesPush.tsx",
+  "app/shop/AssistenteVoz.tsx",
+  "app/shop/AssistenteVozAvancado.tsx",
 ];
 
 const TOKENS_LEGADOS_PROIBIDOS = /--uf-muted|--uf-paper|--uf-offer|--uf-green|--color-teal-/;
+const HEX_INLINE_PROIBIDOS = /#(?:0e7370|3e4b49|666\b|c62828|f9fdfc|d3e2df|ccc\b|eee\b)/i;
 
 test("COR-01..COR-40: CORES.md documenta paleta, matriz AAA, exceções (EC-01/EC-02), contrato e travamento CI", async () => {
   const [cores, claude] = await Promise.all([ler("CORES.md"), ler("CLAUDE.md")]);
@@ -87,13 +99,14 @@ test("COR-11/COR-31/COR-33/COR-36: base-direcao.css garante disabled sem cinza, 
   assert.match(base, /@media \(forced-colors: active\)/);
 });
 
-test("COR-01/COR-10/COR-38/COR-40: 19 arquivos públicos críticos sem cor inline fora da paleta, sem opacity < 1 e sem tokens legados", async () => {
-  assert.equal(COMPONENTES_PUBLICOS_CRITICOS.length, 19);
+test("COR-01/COR-10/COR-38/COR-40: 30 arquivos públicos sem cor inline fora da paleta, sem opacity < 1 e sem tokens legados", async () => {
+  assert.equal(COMPONENTES_PUBLICOS_CRITICOS.length, 30);
   for (const caminho of COMPONENTES_PUBLICOS_CRITICOS) {
     const src = await ler(caminho);
     assert.doesNotMatch(src, TOKENS_LEGADOS_PROIBIDOS, `${caminho} referencia token legado proibido`);
     const estilos = src.match(/style=\{\{[\s\S]*?\}\}/g) || [];
     for (const bloco of estilos) {
+      assert.doesNotMatch(bloco, HEX_INLINE_PROIBIDOS, `${caminho} usa hexadecimal legado proibido em style`);
       for (const m of bloco.matchAll(/(?:color|background|backgroundColor)\s*:\s*["']([^"']+)["']/gi)) {
         const valor = m[1].trim().toLowerCase();
         assert.ok(
