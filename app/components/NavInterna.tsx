@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Megaphone, MessageCircle, Package, ShoppingCart, Truck, type LucideIcon } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { ITENS_NAV_INTERNO } from "../interno/itens-nav";
+import { usarLojaPainel } from "../interno/usarLojaPainel";
 import MarcaUniao from "../shop/MarcaUniao";
 import "./painel-inicio.css";
 import "./nav-direcao.css";
@@ -21,6 +22,7 @@ const CHAVE_RECOLHIDA = "nav-interna-recolhida";
 /** Menu da área interna: lateral à esquerda em telas largas (recolhível), faixa no topo em telas estreitas. A tela atual fica marcada. */
 export default function NavInterna() {
   const caminho = (usePathname() || "").replace(/\/$/, "") || "/";
+  const { unit } = usarLojaPainel();
   const [recolhida, setRecolhida] = useState(false);
   // Celular: a lateral abre por cima da tela, por um botão; fecha ao escolher um item.
   const [menuAberto, setMenuAberto] = useState(false);
@@ -65,7 +67,7 @@ export default function NavInterna() {
       <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" aria-hidden="true"><path d={menuAberto ? "M6 6l12 12M18 6L6 18" : "M4 7h16M4 12h16M4 17h16"} /></svg>
     </button>
     <nav className={`nav-interna${recolhida ? " nav-interna--recolhida" : ""}${menuAberto ? " nav-interna--mobile-aberta" : ""}`} aria-label="Área interna">
-      <a className="nav-interna-marca" href="/interno" aria-label="União Farma, Nações Unidas"><MarcaUniao claro /><small>Nações Unidas</small></a>
+      <a className="nav-interna-marca" href="/interno" aria-label={`União Farma, ${unit.legalLabel}`}><MarcaUniao claro /><small>{unit.legalLabel}</small></a>
       <ul>
         {ITENS_NAV_INTERNO.map((i) => {
           const ativo = caminho === i.href || caminho.startsWith(`${i.href}/`);

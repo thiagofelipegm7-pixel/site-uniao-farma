@@ -1,0 +1,74 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+import {
+  AVISO_ESTOQUE_PAINEL,
+  LOJAS_PAINEL,
+  LOJAS_PAINEL_COM_ESTOQUE,
+  PAINEL_LOJA_STORAGE_KEY,
+  lojaPainelTemEstoque,
+  lojaPainelValida,
+  rotaPainelPrecisaEstoque,
+  rotuloLojaPainel,
+} from "../app/interno/loja-painel.ts";
+
+test("seletor do painel: as três lojas, só a Nações tem estoque, e o aviso não inventa número", () => {
+  assert.deepEqual(LOJAS_PAINEL, ["fatima", "nacoes", "itacolomi"]);
+  assert.deepEqual([...LOJAS_PAINEL_COM_ESTOQUE], ["nacoes"]);
+  assert.equal(rotuloLojaPainel("fatima"), "Fátima");
+  assert.equal(rotuloLojaPainel("nacoes"), "Nações Unidas");
+  assert.equal(rotuloLojaPainel("itacolomi"), "Itacolomi");
+  assert.equal(lojaPainelTemEstoque("nacoes"), true);
+  assert.equal(lojaPainelTemEstoque("fatima"), false);
+  assert.equal(lojaPainelTemEstoque("itacolomi"), false);
+  assert.equal(lojaPainelValida("nacoes"), "nacoes");
+  assert.equal(lojaPainelValida("itacolomi"), "itacolomi");
+  assert.equal(lojaPainelValida("outra"), null);
+  assert.equal(lojaPainelValida(""), null);
+  assert.equal(AVISO_ESTOQUE_PAINEL, "Estoque desta loja ainda não está integrado");
+  assert.equal(PAINEL_LOJA_STORAGE_KEY, "painel-loja");
+  assert.equal(rotaPainelPrecisaEstoque("/interno/estoque"), true);
+  assert.equal(rotaPainelPrecisaEstoque("/interno/fotos"), true);
+  assert.equal(rotaPainelPrecisaEstoque("/interno/vendas"), true);
+  assert.equal(rotaPainelPrecisaEstoque("/interno/entregas"), true);
+  assert.equal(rotaPainelPrecisaEstoque("/interno"), false);
+  assert.equal(rotaPainelPrecisaEstoque("/interno/publicidade"), false);
+  assert.equal(rotaPainelPrecisaEstoque("/interno/entrar"), false);
+});
+
+test("seletor do painel: fica no topo, lembra a loja e não mexe na autenticação", async () => {
+  const [layout, seletor, hook, nav, inicio, corpo, aviso, middleware, auth] = await Promise.all([
+    readFile(new URL("../app/interno/layout.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../app/interno/SeletorLojaPainel.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../app/interno/usarLojaPainel.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../app/components/NavInterna.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../app/components/PainelInicio.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../app/interno/CorpoPainelLoja.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../app/interno/AvisoEstoquePainel.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../middleware.ts", import.meta.url), "utf8"),
+    readFile(new URL("../app/staff-auth.ts", import.meta.url), "utf8"),
+  ]);
+
+  assert.match(layout, /LojaPainelProvider/);
+  assert.match(layout, /<NavInterna \/>/);
+  assert.match(layout, /<CorpoPainelLoja>/);
+  assert.match(seletor, /aria-label="Trocar loja do painel"/);
+  assert.match(seletor, /aria-pressed/);
+  assert.match(seletor, /data-loja-painel/);
+  assert.match(seletor, /\/interno\/entrar/);
+  assert.match(hook, /PAINEL_LOJA_STORAGE_KEY/);
+  assert.match(hook, /localStorage/);
+  assert.match(nav, /unit\.legalLabel/);
+  assert.doesNotMatch(nav, /Nações Unidas/);
+  assert.match(inicio, /temEstoque/);
+  assert.match(inicio, /AvisoEstoquePainel/);
+  assert.match(inicio, /buildWhatsAppUrl/);
+  assert.match(corpo, /rotaPainelPrecisaEstoque/);
+  assert.match(corpo, /AvisoEstoquePainel/);
+  assert.match(aviso, /AVISO_ESTOQUE_PAINEL/);
+  assert.doesNotMatch(aviso, /\d+\s*(unidades|itens|produtos)/i);
+  assert.match(middleware, /STAFF_COOKIE/);
+  assert.match(middleware, /\/interno\/entrar/);
+  assert.match(auth, /createStaffSession/);
+  assert.match(auth, /__Host-uf_staff/);
+});

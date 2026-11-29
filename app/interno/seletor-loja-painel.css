@@ -1,0 +1,94 @@
+@layer base-direcao {
+  html body .interno-corpo > .seletor-loja-painel,
+  html body .interno-corpo > .aviso-estoque-painel {
+    margin-left: 1rem;
+    margin-right: 1rem;
+  }
+
+  html body .seletor-loja-painel {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.65rem 0.85rem;
+    margin: 1rem 1rem 0;
+    padding: 0.85rem 1rem;
+    border-radius: 12px;
+    background: #ffffff;
+    border: 1px solid #d3e2df;
+  }
+
+  html body .seletor-loja-painel-titulo {
+    margin: 0;
+    color: #0b3b36;
+    font-size: 0.8125rem;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  html body .seletor-loja-painel-opcoes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+  }
+
+  html body .seletor-loja-painel-opcoes button {
+    min-height: 2.75rem;
+    padding: 0 0.95rem;
+    border: 1px solid #9dbcb6;
+    border-radius: 999px;
+    background: #ffffff;
+    color: #000000;
+    font: inherit;
+    font-size: 0.9375rem;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  html body .seletor-loja-painel-opcoes button:hover {
+    background: #e4f6f3;
+  }
+
+  html body .seletor-loja-painel-opcoes button:focus-visible {
+    outline: 3px solid #14736b;
+    outline-offset: 2px;
+  }
+
+  html body .seletor-loja-painel-opcoes button.is-ativa {
+    background: #0b3b36;
+    border-color: #0b3b36;
+    color: #ffffff;
+  }
+
+  html body .aviso-estoque-painel {
+    display: grid;
+    gap: 0.5rem;
+    margin: 0.25rem 0 1rem;
+    padding: 1rem 1.1rem;
+    border-radius: 12px;
+    background: #ffe600;
+    color: #000;
+  }
+
+  html body .aviso-estoque-painel p {
+    margin: 0;
+    color: #000;
+    font-size: 1rem;
+    line-height: 1.45;
+  }
+
+  @media (max-width: 720px) {
+    html body .seletor-loja-painel {
+      margin: 0 0 0.85rem;
+      padding: 0.75rem 0.85rem;
+    }
+
+    html body .seletor-loja-painel-opcoes {
+      width: 100%;
+    }
+
+    html body .seletor-loja-painel-opcoes button {
+      flex: 1 1 auto;
+    }
+  }
+}
