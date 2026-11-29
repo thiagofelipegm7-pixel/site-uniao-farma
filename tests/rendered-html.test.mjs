@@ -531,3 +531,26 @@ test("a página /bombom da campanha do cartão abre com noindex, WhatsApp e ofer
   const cards = comLojaHtml.match(/class="offer-consult-card"/g) ?? [];
   assert.equal(cards.length, 6, `esperava 6 ofertas, veio ${cards.length}`);
 });
+
+test("o rascunho das 3 lojas abre com noindex, seletor e dados de exemplo, fora do sitemap", async () => {
+  const [pagina, produto, sitemap] = await Promise.all([
+    render("/rascunho/tres-lojas"),
+    render("/rascunho/tres-lojas/produtos/carmed-cereja-10-g"),
+    render("/sitemap.xml"),
+  ]);
+  assert.equal(pagina.status, 200);
+  assert.equal(produto.status, 200);
+  const html = await pagina.text();
+  const ficha = await produto.text();
+  const mapa = await sitemap.text();
+  assert.match(html, /<meta name="robots" content="noindex, nofollow"/i);
+  assert.match(html, /Isto é um rascunho/);
+  assert.match(html, /dados de exemplo/i);
+  assert.match(html, /Sua loja/);
+  assert.match(html, /Carmed cereja|CARMED CEREJA/i);
+  assert.match(html, /Disponível na Nações|Consultar na Fátima|Disponível na Fátima/);
+  assert.match(ficha, /<meta name="robots" content="noindex, nofollow"/i);
+  assert.match(ficha, /Pedir no WhatsApp da/);
+  assert.doesNotMatch(mapa, /<loc>[^<]*\/rascunho\/tres-lojas[^<]*<\/loc>/);
+});
+
