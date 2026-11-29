@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { sugerirGrupo } from "../variacoes-sugestao";
 
 type Produto = { nome: string; ean: string; categoria: string; precoCentavos: number };
 type Linha = { ean: string; nome: string; rotulo: string };
@@ -37,6 +38,10 @@ export default function VariacoesPainel({ ean, nome }: { ean: string; nome: stri
   const [achados, setAchados] = useState<Produto[]>([]);
   const [ocupado, setOcupado] = useState(false);
   const [aviso, setAviso] = useState<{ texto: string; erro: boolean } | null>(null);
+  /** Opções cujo nome foi sugerido pelo nome do produto e ainda não foi editado: a equipe precisa conferir. */
+  const [sugeridos, setSugeridos] = useState<string[]>([]);
+  /** Se a equipe mexeu no tipo ou no título, a sugestão não os troca mais. */
+  const editou = useRef({ eixo: false, titulo: false });
 
   useEffect(() => {
     let vivo = true;
@@ -45,6 +50,8 @@ export default function VariacoesPainel({ ean, nome }: { ean: string; nome: stri
     setBusca("");
     setAchados([]);
     setAviso(null);
+    setSugeridos([]);
+    editou.current = { eixo: false, titulo: false };
     fetch(`/api/interno/variacoes?ean=${ean}`, { cache: "no-store" })
       .then((r) => r.json())
       .then((d: { grupo?: Grupo | null }) => {
@@ -88,6 +95,25 @@ export default function VariacoesPainel({ ean, nome }: { ean: string; nome: stri
     });
   }
 
+  /**
+   * Preenche pelo nome dos produtos o que ainda está vazio: o nome de cada opção, o tipo (Tamanho ou Cor) e o título do cartão.
+   * Nunca troca o que a equipe já digitou.
+   */
+  function sugerir(lista: Linha[]) {
+    const s = sugerirGrupo(lista.map((l) => l.nome));
+    const novos: string[] = [];
+    const nova = lista.map((l, i) => {
+      if (l.rotulo.trim() || !s.rotulos[i]) return l;
+      novos.push(l.ean);
+      return { ...l, rotulo: s.rotulos[i] };
+    });
+    setLinhas(nova);
+    setSugeridos((atuais) => [...atuais.filter((e) => nova.some((l) => l.ean === e)), ...novos]);
+    if (s.tipo && !editou.current.eixo && novos.length > 0) setEixo(s.tipo);
+    if (s.titulo && !editou.current.titulo) setTituloCartao((atual) => atual.trim() ? atual : s.titulo);
+    return novos.length;
+  }
+
   async function enviar(corpo: Record<string, unknown>, sucesso: string) {
     setOcupado(true);
     setAviso(null);
@@ -102,6 +128,7 @@ export default function VariacoesPainel({ ean, nome }: { ean: string; nome: stri
         setEixo(d.grupo.eixo);
         setTituloCartao(d.grupo.nome ?? "");
         setLinhas(d.grupo.itens.map((i) => ({ ean: i.ean, nome: i.nome, rotulo: i.rotulo })));
+        setSugeridos([]);
         setAtivo(true);
       } else {
         setAtivo(false);
@@ -128,12 +155,12 @@ export default function VariacoesPainel({ ean, nome }: { ean: string; nome: stri
       {carregado && (ativo || linhas.length >= 2) ? (
         <>
           <label>Tipo da variação
-            <input type="text" list={`${id}-eixos`} maxLength={24} value={eixo} onChange={(e) => setEixo(e.target.value)} />
+            <input type="text" list={`${id}-eixos`} maxLength={24} value={eixo} onChange={(e) => { editou.current.eixo = true; setEixo(e.target.value); }} />
             <datalist id={`${id}-eixos`}>{EIXOS.map((e) => <option key={e} value={e} />)}</datalist>
           </label>
 
           <label>Título do cartão nas listas (opcional)
-            <input type="text" maxLength={60} value={tituloCartao} onChange={(e) => setTituloCartao(e.target.value)} placeholder="Ex.: Fralda Babysec Premium Shortinho" />
+            <input type="text" maxLength={60} value={tituloCartao} onChange={(e) => { editou.current.titulo = true; setTituloCartao(e.target.value); }} placeholder="Ex.: Fralda Babysec Premium Shortinho" />
           </label>
           <p className="colecoes-nota">Nas listas e na busca, os produtos do grupo aparecem num cartão só, com uma ficha para cada opção. Sem título, o cartão usa o nome de um dos produtos.</p>
 
@@ -142,7 +169,7 @@ export default function VariacoesPainel({ ean, nome }: { ean: string; nome: stri
               <li className="variacoes-linha" key={l.ean}>
                 <span className="variacoes-nome">{l.nome}{l.ean === ean ? <small> (este produto)</small> : null}</span>
                 <label>Nome da opção
-                  <input type="text" maxLength={24} value={l.rotulo} placeholder={EXEMPLO[eixo] ?? "Ex.: G"} onChange={(e) => setLinhas((atuais) => atuais.map((x) => (x.ean === l.ean ? { ...x, rotulo: e.target.value } : x)))} />
+                  <input type="text" maxLength={24} value={l.rotulo} placeholder={EXEMPLO[eixo] ?? "Ex.: G"} onChange={(e) => { setSugeridos((atuais) => atuais.filter((x) => x !== l.ean)); setLinhas((atuais) => atuais.map((x) => (x.ean === l.ean ? { ...x, rotulo: e.target.value } : x))); }} />
                 </label>
                 <span className="variacoes-botoes">
                   <button type="button" disabled={ocupado || indice === 0} onClick={() => mover(indice, -1)} aria-label={`Subir ${l.rotulo || l.nome}`}>↑</button>
@@ -162,7 +189,7 @@ export default function VariacoesPainel({ ean, nome }: { ean: string; nome: stri
                 <ul className="colecoes-resultados">
                   {sugestoes.map((p) => (
                     <li key={`${p.ean}-${p.nome}`}>
-                      <button type="button" onClick={() => { setLinhas((atuais) => [...atuais, { ean: p.ean, nome: p.nome, rotulo: "" }]); setBusca(""); setAchados([]); }}>
+                      <button type="button" onClick={() => { sugerir([...linhas, { ean: p.ean, nome: p.nome, rotulo: "" }]); setBusca(""); setAchados([]); }}>
                         <strong>{p.nome}</strong>
                         <small>{p.ean} · {reais(p.precoCentavos)}</small>
                       </button>
@@ -173,7 +200,9 @@ export default function VariacoesPainel({ ean, nome }: { ean: string; nome: stri
             </>
           ) : <p className="colecoes-nota">Grupo completo ({MAX} produtos).</p>}
 
+          {sugeridos.length > 0 ? <p className="colecoes-nota" role="status">Nomes sugeridos pelo nome dos produtos. Confira antes de salvar.</p> : null}
           <div className="colecoes-apresentacoes-acoes">
+            {linhas.length >= 2 ? <button type="button" disabled={ocupado} onClick={() => { if (sugerir(linhas) === 0) setAviso({ texto: "Nada a sugerir: as opções já têm nome ou os nomes dos produtos não mostram a diferença.", erro: false }); else setAviso(null); }}>Sugerir nomes pelos produtos</button> : null}
             <button type="button" disabled={ocupado || !pronto} onClick={() => enviar({ acao: "salvar", eixo, nome: tituloCartao, itens: linhas.map((l) => ({ ean: l.ean, rotulo: l.rotulo })) }, "Variações salvas. Já aparecem na página de cada produto do grupo.")}>{ocupado ? "Salvando…" : "Salvar variações"}</button>
             {ativo && linhas.length >= 2 ? <button type="button" className="colecoes-apresentacao-remover" disabled={ocupado} onClick={() => enviar({ acao: "remover" }, "Variações desativadas. Cada produto voltou a ter a página independente.")}>Desativar variações</button> : null}
           </div>
