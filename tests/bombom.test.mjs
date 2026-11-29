@@ -58,12 +58,13 @@ test("a visita da página manda loja e UTM com prefixo link_, sem nomes reservad
 });
 
 test("a página /bombom é de campanha: CTA no topo e fixo, noindex, sem benefício e sem pedido de avaliação", async () => {
-  const [page, client, medicao, sitemap, sitemapDates] = await Promise.all([
+  const [page, client, medicao, sitemap, sitemapDates, css] = await Promise.all([
     ler("app/bombom/page.tsx"),
     ler("app/bombom/BombomPageClient.tsx"),
     ler("app/bombom/BombomMedicao.tsx"),
     ler("app/sitemap.ts"),
     ler("app/sitemap-dates.ts"),
+    ler("app/bombom/bombom.css"),
   ]);
   const campanha = `${page}\n${client}`;
   assert.match(page, /robots:\s*\{\s*index:\s*false/);
@@ -84,6 +85,9 @@ test("a página /bombom é de campanha: CTA no topo e fixo, noindex, sem benefí
   assert.match(client, /posicao === "topo" \? "cta_topo" : "cta_fixo"/);
   assert.match(client, /posicao="topo"/);
   assert.match(client, /posicao="fixo"/);
+  assert.match(client, /IntersectionObserver/);
+  assert.match(client, /is-visivel/);
+  assert.match(client, /setVisivel\(!entrada.isIntersecting\)/);
   assert.doesNotMatch(client, /ContentSiteHeader|ShopHeader/);
   assert.doesNotMatch(campanha, /benefício|beneficio|frete grátis|frete gratis|placeholder/i);
   assert.doesNotMatch(client, /NotasGoogle|avaliar no Google|GOOGLE_REVIEWS|membros|vizinhos de Sabará já estão/i);
@@ -91,4 +95,8 @@ test("a página /bombom é de campanha: CTA no topo e fixo, noindex, sem benefí
   assert.match(client, /data-track-source="pagina_bombom"/);
   assert.match(medicao, /trackEvent\("bombom_view"/);
   assert.match(medicao, /link_location:\s*"pagina_bombom"/);
+  assert.doesNotMatch(css, /100dvh|100vh|min-height:\s*calc\(/);
+  assert.match(css, /content:\s*"✓"/);
+  assert.match(css, /bombom-confianca li::before/);
+  assert.match(css, /\.bombom-cta-fixo\.is-visivel/);
 });

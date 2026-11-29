@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import LogoWhatsApp from "../LogoWhatsApp";
 import PublicOffersGrid from "../PublicOffersGrid";
 import type { Unit } from "../site-config";
@@ -26,6 +27,25 @@ function BotaoGrupo({ unitId, posicao }: { unitId: Unit["id"] | null; posicao: P
       <LogoWhatsApp size={posicao === "topo" ? 28 : 24} />
       Entrar no grupo de ofertas do WhatsApp
     </a>
+  );
+}
+
+/** Só aparece no celular, depois que o botão do topo sai da tela. */
+function BombomCtaFixo({ unitId }: { unitId: Unit["id"] | null }) {
+  const [visivel, setVisivel] = useState(false);
+
+  useEffect(() => {
+    const alvo = document.getElementById("entrar-whatsapp");
+    if (!alvo || typeof IntersectionObserver === "undefined") return;
+    const olho = new IntersectionObserver(([entrada]) => setVisivel(!entrada.isIntersecting), { threshold: 0 });
+    olho.observe(alvo);
+    return () => olho.disconnect();
+  }, []);
+
+  return (
+    <div className={`bombom-cta-fixo${visivel ? " is-visivel" : ""}`} aria-hidden={!visivel}>
+      <BotaoGrupo unitId={unitId} posicao="fixo" />
+    </div>
   );
 }
 
@@ -79,9 +99,7 @@ export default function BombomPageClient({ unit }: { unit: Unit | null }) {
           </div>
         </section>
 
-        <div className="bombom-cta-fixo">
-          <BotaoGrupo unitId={unit?.id ?? null} posicao="fixo" />
-        </div>
+        <BombomCtaFixo unitId={unit?.id ?? null} />
       </div>
     </>
   );

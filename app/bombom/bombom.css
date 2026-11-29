@@ -104,43 +104,45 @@ html body .offers-page.bombom-page a.button.button-whatsapp svg path[fill]:not([
   text-wrap: balance;
 }
 
-.bombom-confianca {
-  list-style: none;
-  margin: 1.35rem 0 0 !important;
-  padding: 0 0 0 1.2rem !important;
+html body .bombom-page .bombom-confianca {
+  list-style: none !important;
+  margin: 1.15rem 0 0 !important;
+  padding: 0 !important;
   text-align: left;
-  list-style: disc;
 }
 
-.bombom-confianca li {
+html body .bombom-page .bombom-confianca li {
+  position: relative;
   margin: 0;
-  padding: 0.3rem 0;
+  padding: 0.28rem 0 0.28rem 1.75rem !important;
   line-height: 1.4;
+  text-align: left !important;
+}
+
+html body .bombom-page .bombom-confianca li::before {
+  content: "✓";
+  position: absolute;
+  left: 0;
+  top: 0.42em;
+  width: 1.15em;
+  color: #0f7a33;
+  font-size: 0.82em;
+  font-weight: 700;
+  line-height: 1;
+  text-align: center;
 }
 
 .bombom-ofertas-mais {
   margin-top: 1.25rem;
 }
 
+/* Escondido até o botão do topo sair da tela (classe is-visivel via IntersectionObserver). */
+.bombom-cta-fixo {
+  display: none;
+}
+
 @media (max-width: 860px) {
-  html body:has(.bombom-page) {
-    padding-bottom: calc(5.75rem + env(safe-area-inset-bottom, 0px));
-  }
-
-  html body:has(.bombom-page).cookie-banner-visible {
-    padding-bottom: 0;
-  }
-
-  .bombom-page .bombom-hero,
-  .bombom-page.offers-page .bombom-hero {
-    min-height: calc(100dvh - 5.75rem - env(safe-area-inset-bottom, 0px)) !important;
-    display: flex !important;
-    flex-direction: column;
-    justify-content: flex-start;
-    padding-top: 1.5rem !important;
-  }
-
-  .bombom-cta-fixo {
+  .bombom-cta-fixo.is-visivel {
     position: fixed;
     left: 0;
     right: 0;
@@ -160,7 +162,7 @@ html body .offers-page.bombom-page a.button.button-whatsapp svg path[fill]:not([
 
   /* O aviso de cookies precisa dos toques; o botão do topo já cobre a primeira tela. */
   body.cookie-banner-visible .bombom-cta-fixo {
-    display: none;
+    display: none !important;
   }
 }
 
