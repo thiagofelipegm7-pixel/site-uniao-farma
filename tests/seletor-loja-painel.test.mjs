@@ -9,6 +9,7 @@ import {
   lojaPainelTemEstoque,
   lojaPainelValida,
   rotaPainelPrecisaEstoque,
+  rotuloCurtoLojaPainel,
   rotuloLojaPainel,
 } from "../app/interno/loja-painel.ts";
 
@@ -18,6 +19,9 @@ test("seletor do painel: as três lojas, só a Nações tem estoque, e o aviso n
   assert.equal(rotuloLojaPainel("fatima"), "Fátima");
   assert.equal(rotuloLojaPainel("nacoes"), "Nações Unidas");
   assert.equal(rotuloLojaPainel("itacolomi"), "Itacolomi");
+  assert.equal(rotuloCurtoLojaPainel("fatima"), "Fátima");
+  assert.equal(rotuloCurtoLojaPainel("nacoes"), "Nações");
+  assert.equal(rotuloCurtoLojaPainel("itacolomi"), "Itacolomi");
   assert.equal(lojaPainelTemEstoque("nacoes"), true);
   assert.equal(lojaPainelTemEstoque("fatima"), false);
   assert.equal(lojaPainelTemEstoque("itacolomi"), false);
@@ -59,11 +63,20 @@ test("seletor do painel: fica na barra lateral, lembra a loja e não mexe na aut
   assert.doesNotMatch(corpo, /SeletorLojaPainel/);
   assert.doesNotMatch(seletor, /Loja do painel/);
   assert.match(seletor, /aria-label="Trocar loja do painel"/);
+  assert.match(seletor, /rotuloCurtoLojaPainel/);
+  assert.match(seletor, /title=\{completo\}/);
+  assert.match(seletor, /aria-label=\{completo\}/);
   assert.match(seletor, /aria-pressed/);
   assert.match(seletor, /data-loja-painel/);
   assert.match(seletor, /\/interno\/entrar/);
   assert.match(css, /nav-interna-topo/);
-  assert.match(css, /flex-direction: column/);
+  assert.match(css, /flex-direction: row/);
+  assert.match(css, /border-radius: 999px/);
+  assert.match(css, /transition:/);
+  assert.match(nav, /União Farma Drogaria e Perfumaria/);
+  const fotosCss = await readFile(new URL("../app/components/painel-fotos.css", import.meta.url), "utf8");
+  assert.match(fotosCss, /Drogaria e Perfumaria/);
+  assert.doesNotMatch(fotosCss, /html body \.nav-interna \.marca-uf-pe \{ display: none !important; \}/);
   assert.match(hook, /PAINEL_LOJA_STORAGE_KEY/);
   assert.match(hook, /localStorage/);
   assert.match(inicio, /temEstoque/);

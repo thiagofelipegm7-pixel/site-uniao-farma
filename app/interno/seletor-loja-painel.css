@@ -22,15 +22,15 @@ html body .nav-interna-topo {
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 10px;
-  padding: 4px 0 16px;
+  gap: 8px;
+  padding: 4px 0 14px;
   border-bottom: 1px solid #ececec;
   margin-bottom: 4px;
 }
 
 html body .nav-interna .nav-interna-topo .nav-interna-marca {
   width: 100%;
-  padding: 0 8px !important;
+  padding: 0 4px !important;
   margin: 0 !important;
   border-bottom: 0 !important;
 }
@@ -45,42 +45,51 @@ html body .nav-interna .seletor-loja-painel {
 
 html body .nav-interna .seletor-loja-painel-opcoes {
   display: flex;
-  flex-direction: column;
-  gap: 4px;
+  flex-direction: row;
+  align-items: stretch;
+  gap: 2px;
   width: 100%;
+  padding: 3px;
+  border-radius: 999px;
+  background: #eaf4f2;
 }
 
 html body .nav-interna .seletor-loja-painel-opcoes button {
   display: flex;
+  flex: 1 1 0;
   align-items: center;
   justify-content: center;
-  width: 100%;
-  min-height: 2.25rem;
-  padding: 0 0.65rem;
-  border: 1px solid #9dbcb6;
-  border-radius: 10px;
-  background: #ffffff;
-  color: #000000;
+  min-width: 0;
+  min-height: 1.85rem;
+  padding: 0 0.28rem;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #0b3b36;
   font: inherit;
-  font-size: 0.8125rem;
+  font-size: 0.6875rem;
   font-weight: 700;
-  line-height: 1.2;
+  line-height: 1;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
   cursor: pointer;
+  transition: background-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
 }
 
 html body .nav-interna .seletor-loja-painel-opcoes button:hover {
-  background: #e4f6f3;
+  background: #ffffff;
+  color: #0b3b36;
 }
 
 html body .nav-interna .seletor-loja-painel-opcoes button:focus-visible {
   outline: 3px solid #14736b;
-  outline-offset: 2px;
+  outline-offset: 1px;
 }
 
 html body .nav-interna .seletor-loja-painel-opcoes button.is-ativa {
   background: #0b3b36;
-  border-color: #0b3b36;
   color: #ffffff;
+  box-shadow: 0 1px 2px rgba(11, 59, 54, 0.28);
 }
 
 html body .nav-interna .seletor-loja-painel-inicial {
@@ -100,11 +109,19 @@ html body .nav-interna .seletor-loja-painel-inicial {
     width: 100%;
   }
 
+  html body .nav-interna--recolhida .seletor-loja-painel-opcoes {
+    flex-direction: column;
+    border-radius: 14px;
+    padding: 3px;
+    gap: 2px;
+  }
+
   html body .nav-interna--recolhida .seletor-loja-painel-opcoes button {
-    min-height: 2.25rem;
+    min-height: 1.85rem;
     width: 100%;
+    flex: none;
     padding: 0;
-    border-radius: 10px;
+    border-radius: 999px;
   }
 
   html body .nav-interna--recolhida .seletor-loja-painel-nome {
@@ -113,14 +130,15 @@ html body .nav-interna .seletor-loja-painel-inicial {
 
   html body .nav-interna--recolhida .seletor-loja-painel-inicial {
     display: inline;
-    font-size: 0.8125rem;
+    font-size: 0.75rem;
     font-weight: 800;
   }
 }
 
 @media (max-width: 860px) {
   html body .nav-interna .seletor-loja-painel-opcoes button {
-    min-height: 2.75rem;
-    font-size: 0.9375rem;
+    min-height: 2.25rem;
+    font-size: 0.75rem;
+    padding: 0 0.4rem;
   }
 }

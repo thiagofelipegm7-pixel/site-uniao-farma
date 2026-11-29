@@ -54,3 +54,14 @@ export function rotaPainelPrecisaEstoque(pathname: string): boolean {
 export function rotuloLojaPainel(id: Unit["id"]): string {
   return unitDaLojaPainel(id).legalLabel;
 }
+
+/** Rótulo curto para caber no seletor compacto. O nome completo vai no title e no aria-label. */
+export const ROTULO_CURTO_LOJA_PAINEL: Record<Unit["id"], string> = {
+  fatima: "Fátima",
+  nacoes: "Nações",
+  itacolomi: "Itacolomi",
+};
+
+export function rotuloCurtoLojaPainel(id: Unit["id"]): string {
+  return ROTULO_CURTO_LOJA_PAINEL[id];
+}
