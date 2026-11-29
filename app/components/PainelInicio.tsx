@@ -5,7 +5,6 @@ import AvisoEstoquePainel from "../interno/AvisoEstoquePainel";
 import { usarLojaPainel } from "../interno/usarLojaPainel";
 import { WHATSAPP_SLA, buildWhatsAppUrl } from "../site-config";
 import "../metrics-polish.css";
-import "./painel-inicio.css";
 
 type Alertas = {
   pc: { online: boolean; texto: string } | null;
@@ -29,7 +28,7 @@ async function ler<T>(url: string): Promise<T | null> {
 
 /** Tela inicial da equipe: as 3 tarefas principais (atender, corrigir, ver alertas) em uma tela só. */
 export default function PainelInicio() {
-  const { unit, temEstoque } = usarLojaPainel();
+  const { unit, temEstoque, pronta } = usarLojaPainel();
   const [busca, setBusca] = useState("");
   const [a, setA] = useState<Alertas>({ pc: null, estoque: null, fila: null, erros: null });
   const whatsappLoja = buildWhatsAppUrl(unit, `Oi, União Farma ${unit.legalLabel}! Vim pelo painel interno.`, {
@@ -38,13 +37,18 @@ export default function PainelInicio() {
   });
 
   useEffect(() => {
+    if (!pronta) return;
+    if (!temEstoque) {
+      setA({ pc: null, estoque: null, fila: null, erros: null });
+      return;
+    }
     let vivo = true;
     void (async () => {
       // Sem estoque integrado, não buscamos nem mostramos números de outra loja.
       const [est, cat, rev, err] = await Promise.all([
-        temEstoque ? ler<{ ok: boolean; pc?: { idadeHoras: number | null; parado: boolean }; totais?: { esgotado: number; acabando: number; baixo: number } }>("/api/interno/estoque") : Promise.resolve(null),
-        temEstoque ? ler<{ pc?: { online: boolean; idadeBatimentoHoras: number | null } | null }>("/api/interno/catalogo") : Promise.resolve(null),
-        temEstoque ? ler<{ itens?: unknown[] }>("/api/interno/revisao") : Promise.resolve(null),
+        ler<{ ok: boolean; pc?: { idadeHoras: number | null; parado: boolean }; totais?: { esgotado: number; acabando: number; baixo: number } }>("/api/interno/estoque"),
+        ler<{ pc?: { online: boolean; idadeBatimentoHoras: number | null } | null }>("/api/interno/catalogo"),
+        ler<{ itens?: unknown[] }>("/api/interno/revisao"),
         ler<{ erros?: { dia: string; n: number }[] }>("/api/interno/erros"),
       ]);
       if (!vivo) return;
@@ -61,7 +65,7 @@ export default function PainelInicio() {
     return () => {
       vivo = false;
     };
-  }, [temEstoque]);
+  }, [temEstoque, pronta]);
 
   function procurar(e: React.FormEvent) {
     e.preventDefault();
@@ -78,7 +82,11 @@ export default function PainelInicio() {
       <div className="pi-grade">
         <article className="pi-cartao" aria-labelledby="pi-corrigir">
           <h2 id="pi-corrigir">Corrigir um produto</h2>
-          {temEstoque ? (
+          {!pronta ? (
+            <div className="pi-loja-pendente" aria-busy="true">
+              <span className="visually-hidden">Carregando a loja escolhida</span>
+            </div>
+          ) : temEstoque ? (
             <>
               <p>Ache pelo nome ou pelo código de barras e troque o nome, a foto ou tire a foto errada.</p>
               <form onSubmit={procurar} className="pi-busca" role="search">
@@ -93,13 +101,25 @@ export default function PainelInicio() {
 
         <article className="pi-cartao" aria-labelledby="pi-atender">
           <h2 id="pi-atender">Atender um pedido</h2>
-          <p>O pedido chega pronto na conversa do WhatsApp da {unit.legalLabel}. Responda {WHATSAPP_SLA}, confirme preço e estoque com o cliente e separe o item na hora.</p>
-          <a className="pi-acao" href={whatsappLoja} target="_blank" rel="noreferrer">Abrir o WhatsApp da {unit.legalLabel}</a>
+          {!pronta ? (
+            <div className="pi-loja-pendente" aria-busy="true">
+              <span className="visually-hidden">Carregando a loja escolhida</span>
+            </div>
+          ) : (
+            <>
+              <p>O pedido chega pronto na conversa do WhatsApp da {unit.legalLabel}. Responda {WHATSAPP_SLA}, confirme preço e estoque com o cliente e separe o item na hora.</p>
+              <a className="pi-acao" href={whatsappLoja} target="_blank" rel="noreferrer">Abrir o WhatsApp da {unit.legalLabel}</a>
+            </>
+          )}
         </article>
 
         <article className="pi-cartao pi-largo" aria-labelledby="pi-alertas">
           <h2 id="pi-alertas">Alertas</h2>
-          {temEstoque ? (
+          {!pronta ? (
+            <div className="pi-loja-pendente" aria-busy="true">
+              <span className="visually-hidden">Carregando a loja escolhida</span>
+            </div>
+          ) : temEstoque ? (
           <ul className="pi-alertas">
             <li className={pcClasse}>
               <strong>PC da loja</strong>

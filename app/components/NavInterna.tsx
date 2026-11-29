@@ -6,7 +6,6 @@ import { usePathname } from "next/navigation";
 import { ITENS_NAV_INTERNO } from "../interno/itens-nav";
 import SeletorLojaPainel from "../interno/SeletorLojaPainel";
 import MarcaUniao from "../shop/MarcaUniao";
-import "./painel-inicio.css";
 import "./nav-direcao.css";
 
 const ICONES: Record<(typeof ITENS_NAV_INTERNO)[number]["href"], LucideIcon> = {
