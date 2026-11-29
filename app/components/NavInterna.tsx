@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Megaphone, MessageCircle, Package, ShoppingCart, Truck, type LucideIcon } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { ITENS_NAV_INTERNO } from "../interno/itens-nav";
+import SeletorLojaPainel from "../interno/SeletorLojaPainel";
 import MarcaUniao from "../shop/MarcaUniao";
 import "./painel-inicio.css";
 import "./nav-direcao.css";
@@ -65,7 +66,12 @@ export default function NavInterna() {
       <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" aria-hidden="true"><path d={menuAberto ? "M6 6l12 12M18 6L6 18" : "M4 7h16M4 12h16M4 17h16"} /></svg>
     </button>
     <nav className={`nav-interna${recolhida ? " nav-interna--recolhida" : ""}${menuAberto ? " nav-interna--mobile-aberta" : ""}`} aria-label="Área interna">
-      <a className="nav-interna-marca" href="/interno" aria-label="União Farma, Nações Unidas"><MarcaUniao claro /><small>Nações Unidas</small></a>
+      <div className="nav-interna-topo">
+        <div className="nav-interna-marca-bloco">
+          <a className="nav-interna-marca" href="/interno" aria-label="União Farma Drogaria e Perfumaria"><MarcaUniao claro /></a>
+          <SeletorLojaPainel />
+        </div>
+      </div>
       <ul>
         {ITENS_NAV_INTERNO.map((i) => {
           const ativo = caminho === i.href || caminho.startsWith(`${i.href}/`);
