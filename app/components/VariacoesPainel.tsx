@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { sugerirGrupo } from "../variacoes-sugestao";
+import "../interno/colecoes/colecoes.css";
 
 type Produto = { nome: string; ean: string; categoria: string; precoCentavos: number };
 type Linha = { ean: string; nome: string; rotulo: string };

@@ -13,6 +13,7 @@ import { nomeDeExibicao } from "../nome-exibicao";
 import { prepararFoto } from "./preparar-foto";
 import PainelCatalogo from "./PainelCatalogo";
 import { FotosExtras } from "./ColecoesPainel";
+import VariacoesPainel from "./VariacoesPainel";
 import { filtrarLinhas, resumirFotos, ROTULOS_PENDENCIA, temPendencia, type Pendencia, type FiltroFotos, type LinhaFoto, type Reconciliacao, type ResumoFotos } from "../fotos-painel";
 import "../metrics-polish.css";
 import "./painel-fotos.css";
@@ -1079,6 +1080,8 @@ export default function PainelFotos({ modo = "completo", titulo = "Produtos", de
                     />
                   </div>
                 ) : null}
+                {/* Variações (tamanho, cor...): liga este produto aos outros tamanhos ou cores. Fora de medicamento, e só com código de barras. */}
+                {categoriaEfetiva(l) !== "Medicamentos" && !l.semCodigo && /^\d{8,14}$/.test(l.ean) ? <VariacoesPainel ean={l.ean} nome={nomeAtual(l).texto} /> : null}
                 </> : null}
               </div>
               {mostraGestao ? <>

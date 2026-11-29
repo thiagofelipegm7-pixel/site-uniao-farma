@@ -49,3 +49,21 @@ test("painel: preenche os campos vazios ao adicionar e no botão, sem apagar o q
   // Só preenche o que está vazio.
   assert.match(painel, /if \(l\.rotulo\.trim\(\) \|\| !s\.rotulos\[i\]\) return l;/);
 });
+
+test("painel: as variações ficam no cartão de configuração do produto (Produtos), só fora de medicamento e com código de barras", async () => {
+  const [fotos, colecoes, variacoes, publicidade] = await Promise.all([
+    ler("app/components/PainelFotos.tsx"),
+    ler("app/components/ColecoesPainel.tsx"),
+    ler("app/components/VariacoesPainel.tsx"),
+    ler("app/components/PublicidadeAbas.tsx"),
+  ]);
+  // A aba Coleções não existe mais na Publicidade: o caminho é Produtos > engrenagem do produto.
+  assert.doesNotMatch(publicidade, /id: "colecoes"/);
+  assert.match(fotos, /import VariacoesPainel from "\.\/VariacoesPainel";/);
+  const montagem = 'categoriaEfetiva(l) !== "Medicamentos" && !l.semCodigo && /^\\d{8,14}$/.test(l.ean) ? <VariacoesPainel ean={l.ean} nome={nomeAtual(l).texto} /> : null';
+  assert.ok(fotos.includes(montagem), "montado só fora de medicamento e com código de barras válido");
+  // Dentro do bloco de gestão (modo "produtos"), antes do fim dele.
+  assert.ok(fotos.indexOf("<VariacoesPainel") > fotos.indexOf("{mostraGestao ? <>"), "montado depois do início do bloco de gestão");
+  assert.doesNotMatch(colecoes, /VariacoesPainel/, "o painel antigo de coleções não é mais aberto: sem montagem duplicada");
+  assert.match(variacoes, /import "\.\.\/interno\/colecoes\/colecoes\.css";/); // a página de Produtos não carregava esse estilo
+});
