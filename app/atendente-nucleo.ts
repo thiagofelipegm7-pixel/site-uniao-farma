@@ -92,6 +92,8 @@ export type ProdutoAtendente = {
   disponivel: boolean;
   url: string;
   foto: string | null;
+  /** 1 ou 2 itens complementares, só de não medicamento, com preço do catálogo. */
+  complementos?: ProdutoAtendente[];
 };
 
 export type WhatsAppAtendente = { rotulo: string; href: string };

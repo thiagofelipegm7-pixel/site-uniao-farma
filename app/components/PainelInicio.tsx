@@ -147,6 +147,7 @@ export default function PainelInicio() {
           )}
         </article>
       </div>
+      <p className="pi-lead"><a href="/interno/atendente">Atendente do site: avisos de chegada e o que as pessoas perguntam</a></p>
     </section>
   );
 }

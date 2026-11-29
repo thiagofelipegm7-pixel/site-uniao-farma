@@ -13,6 +13,8 @@ import {
   ultimaFalaDoUsuario,
   type RespostaAtendente,
 } from "../../atendente-nucleo";
+import { sugerirComplementos, temasDaResposta } from "../../atendente-extras";
+import { registrarTemasAtendente } from "../../atendente-temas-uso";
 
 export const dynamic = "force-dynamic";
 
@@ -25,9 +27,19 @@ const limiteGeral = criarLimitador(300, 3_600_000);
 
 type Ia = { run(modelo: string, entrada: Record<string, unknown>): Promise<unknown> };
 
-function responder(corpo: RespostaAtendente, extra: Record<string, string> = {}) {
+function comExtras(corpo: RespostaAtendente, fala: string, origem: "texto" | "foto" = "texto"): RespostaAtendente {
+  const produtos = corpo.produtos.map((p) => ({
+    ...p,
+    complementos: p.disponivel ? sugerirComplementos(p.slug, 2) : [],
+  }));
+  registrarTemasAtendente(temasDaResposta({ ...corpo, produtos }, fala, origem));
+  return { ...corpo, produtos };
+}
+
+function responder(corpo: RespostaAtendente, extra: Record<string, string> = {}, fala = "") {
+  const saida = comExtras(corpo, fala);
   registrarUsoIA("atendente", extra["x-atendente"]);
-  return Response.json(corpo, { headers: { "cache-control": "no-store", ...extra } });
+  return Response.json(saida, { headers: { "cache-control": "no-store", ...extra } });
 }
 
 /**
@@ -47,21 +59,20 @@ export async function POST(request: Request) {
   }
 
   const base = responderAtendente({ mensagens });
+  const fala = ultimaFalaDoUsuario(mensagens);
   const visitante = request.headers.get("cf-connecting-ip") ?? "anonimo";
   if (!limitePorVisitante(visitante) || !limiteGeral("geral")) {
-    return responder(base, { "x-atendente": "limite" });
+    return responder(base, { "x-atendente": "limite" }, fala);
   }
 
   const ia = (env as { AI?: Ia }).AI;
   const chaveGemini = segredo("GEMINI_API_KEY");
   // Sem IA: a resposta determinística já cobre Anvisa, catálogo, horários e entrega.
-  if (!ia && !chaveGemini) return responder(base, { "x-atendente": "sem-binding" });
+  if (!ia && !chaveGemini) return responder(base, { "x-atendente": "sem-binding" }, fala);
   // Pedido de saúde ou menção a medicamento: não passa pelo modelo.
-  if (base.intencao === "farmacia") return responder(base, { "x-atendente": "farmacia" });
+  if (base.intencao === "farmacia") return responder(base, { "x-atendente": "farmacia" }, fala);
   // Intenção já clara (horário, produto encontrado, etc.): não gasta o modelo.
-  if (base.intencao !== "outro") return responder(base, { "x-atendente": "regras" });
-
-  const fala = ultimaFalaDoUsuario(mensagens);
+  if (base.intencao !== "outro") return responder(base, { "x-atendente": "regras" }, fala);
   try {
     let falhou = false;
     let temporizador: ReturnType<typeof setTimeout> | undefined;
@@ -98,18 +109,18 @@ export async function POST(request: Request) {
       : viaCloudflare();
     const resultado = await Promise.race([chamada, limite]);
     if (temporizador) clearTimeout(temporizador);
-    if (resultado === null) return responder(base, { "x-atendente": falhou ? "erro-ia" : "tempo" });
+    if (resultado === null) return responder(base, { "x-atendente": falhou ? "erro-ia" : "tempo" }, fala);
 
     const classe = limparClassificacaoIA(conteudoDaRespostaIA(resultado), fala);
-    if (!classe) return responder(base, { "x-atendente": "invalida" });
+    if (!classe) return responder(base, { "x-atendente": "invalida" }, fala);
     const refinada = responderAtendente({
       mensagens,
       intencao: classe.intencao,
       busca: classe.busca,
       lojaId: classe.loja,
     });
-    return responder(refinada, { "x-atendente": "ia" });
+    return responder(refinada, { "x-atendente": "ia" }, fala);
   } catch {
-    return responder(base, { "x-atendente": "erro" });
+    return responder(base, { "x-atendente": "erro" }, fala);
   }
 }

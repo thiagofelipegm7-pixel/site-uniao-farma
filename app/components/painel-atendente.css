@@ -1,0 +1,92 @@
+.painel-atendente {
+  max-width: 56rem;
+  color: #000000;
+}
+
+.painel-atendente h1 {
+  margin: 0 0 0.4rem;
+}
+
+.painel-atendente h2 {
+  margin: 1.6rem 0 0.4rem;
+  font-size: 1.2rem;
+}
+
+.painel-atendente h3 {
+  margin: 1rem 0 0.35rem;
+  font-size: 1.05rem;
+}
+
+.painel-atendente-tabela-envolve {
+  overflow: auto;
+}
+
+.painel-atendente table {
+  width: 100%;
+  border-collapse: collapse;
+  background: #ffffff;
+}
+
+.painel-atendente th,
+.painel-atendente td {
+  border: 1px solid color-mix(in srgb, #000000 16%, #ffffff);
+  padding: 0.45rem 0.55rem;
+  text-align: left;
+  vertical-align: top;
+  font-size: 0.92rem;
+}
+
+.painel-atendente button {
+  margin: 0 0.35rem 0.25rem 0;
+  border: 2px solid #000000;
+  background: #ffffff;
+  color: #000000;
+  font: inherit;
+  font-weight: 700;
+  padding: 0.3rem 0.55rem;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.painel-atendente-nota {
+  font-size: 0.9rem;
+}
+
+.painel-atendente-temas {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.35rem;
+  max-width: 28rem;
+}
+
+.painel-atendente-temas li {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.45rem 0.6rem;
+  background: #ffffff;
+  border: 1px solid color-mix(in srgb, #000000 16%, #ffffff);
+}
+
+@media (max-width: 720px) {
+  .painel-atendente thead { display: none; }
+  .painel-atendente tr {
+    display: grid;
+    gap: 0.2rem;
+    padding: 0.55rem 0.15rem 0.35rem;
+  }
+  .painel-atendente td {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.75rem;
+    border: 0;
+    border-bottom: 1px solid color-mix(in srgb, #000000 10%, #ffffff);
+  }
+  .painel-atendente td::before {
+    content: attr(data-label);
+    font-weight: 800;
+    flex: none;
+  }
+}

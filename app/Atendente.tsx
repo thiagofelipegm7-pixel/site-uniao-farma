@@ -4,6 +4,8 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import type { ProdutoAtendente, WhatsAppAtendente } from "./atendente-nucleo";
 import { itemCestaDoAtendente } from "./atendente-cesta";
+import AtendenteAviseMe from "./AtendenteAviseMe";
+import BotaoVoz from "./shop/BotaoVoz";
 import { trackEvent } from "./analytics";
 import { registrarEtapa } from "./funil";
 import { abrirReserva } from "./reserva/abrir-reserva";
@@ -64,25 +66,31 @@ function gravarHistorico(mensagens: MensagemTela[]) {
   }
 }
 
-function lerProdutos(bruto: unknown): ProdutoAtendente[] {
-  if (!Array.isArray(bruto)) return [];
-  return bruto.filter((p): p is ProdutoAtendente => {
-    if (!p || typeof p !== "object") return false;
-    const item = p as ProdutoAtendente;
-    return (
-      typeof item.nome === "string" &&
-      typeof item.precoFmt === "string" &&
-      typeof item.url === "string" &&
-      typeof item.slug === "string" &&
-      typeof item.precoCentavos === "number"
-    );
-  });
+function ehProdutoCard(p: unknown): p is ProdutoAtendente {
+  if (!p || typeof p !== "object") return false;
+  const item = p as ProdutoAtendente;
+  return (
+    typeof item.nome === "string" &&
+    typeof item.precoFmt === "string" &&
+    typeof item.url === "string" &&
+    typeof item.slug === "string" &&
+    typeof item.precoCentavos === "number"
+  );
 }
 
-function CartaoProduto({ produto }: { produto: ProdutoAtendente }) {
+function lerProdutos(bruto: unknown): ProdutoAtendente[] {
+  if (!Array.isArray(bruto)) return [];
+  return bruto.filter(ehProdutoCard).map((p) => ({
+    ...p,
+    complementos: Array.isArray(p.complementos) ? p.complementos.filter(ehProdutoCard) : undefined,
+  }));
+}
+
+function CartaoProduto({ produto, compacto = false }: { produto: ProdutoAtendente; compacto?: boolean }) {
   const [naCesta, setNaCesta] = useState(false);
   const verRef = useRef<HTMLButtonElement>(null);
   const item = itemCestaDoAtendente(produto);
+  const complementos = !compacto && naCesta ? (produto.complementos ?? []).slice(0, 2) : [];
 
   function porNaCesta() {
     if (!item) return;
@@ -121,6 +129,18 @@ function CartaoProduto({ produto }: { produto: ProdutoAtendente }) {
               Ver cesta
             </button>
           ) : null}
+        </div>
+      ) : !produto.disponivel && !compacto ? (
+        <AtendenteAviseMe produto={produto} />
+      ) : null}
+      {complementos.length > 0 ? (
+        <div className="atendente-complementos">
+          <p>Que tal levar também?</p>
+          <ul>
+            {complementos.map((c) => (
+              <CartaoProduto key={c.slug} produto={c} compacto />
+            ))}
+          </ul>
         </div>
       ) : null}
     </li>
@@ -332,6 +352,15 @@ export default function Atendente() {
                 <path d="M8 6 9.2 3.8h3.6L14 6" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
               </svg>
             </button>
+            <div className="atendente-voz">
+              <BotaoVoz
+                contexto="atendente"
+                onTexto={(fala) => {
+                  setTexto((antes) => (antes ? `${antes.trim()} ${fala}`.trim() : fala).slice(0, 400));
+                  campoRef.current?.focus();
+                }}
+              />
+            </div>
             <textarea
               id="atendente-campo"
               ref={campoRef}

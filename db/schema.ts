@@ -32,9 +32,20 @@ export const banners = sqliteTable("banners", {
 export const aviseMe = sqliteTable("avise_me", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   produto: text("produto").notNull(),
-  email: text("email").notNull(),
+  slug: text("slug"),
+  nome: text("nome"),
+  whatsapp: text("whatsapp"),
+  email: text("email"),
+  consentidoEm: text("consentido_em"),
   criadoEm: text("criado_em").notNull(),
   notificado: integer("notificado").default(0),
+  cancelado: integer("cancelado").default(0),
+});
+
+export const atendenteTemas = sqliteTable("atendente_temas", {
+  dia: text("dia").notNull(),
+  tema: text("tema").notNull(),
+  n: integer("n").notNull(),
 });
 
 export const pedidos = sqliteTable("pedidos", {

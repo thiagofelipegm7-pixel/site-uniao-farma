@@ -10,6 +10,8 @@ import {
   responderFotoAtendente,
   type RespostaAtendente,
 } from "../../../atendente-nucleo";
+import { sugerirComplementos, temasDaResposta } from "../../../atendente-extras";
+import { registrarTemasAtendente } from "../../../atendente-temas-uso";
 
 export const dynamic = "force-dynamic";
 
@@ -25,9 +27,19 @@ type Ia = { run(modelo: string, entrada: Record<string, unknown>): Promise<unkno
 
 const VAZIA: RespostaAtendente = responderFotoAtendente({ tipo: "indefinido", nome: "" });
 
+function comExtras(corpo: RespostaAtendente): RespostaAtendente {
+  const produtos = corpo.produtos.map((p) => ({
+    ...p,
+    complementos: p.disponivel ? sugerirComplementos(p.slug, 2) : [],
+  }));
+  registrarTemasAtendente(temasDaResposta({ ...corpo, produtos }, "", "foto"));
+  return { ...corpo, produtos };
+}
+
 function responder(corpo: RespostaAtendente, status: number, estado: string) {
+  const saida = comExtras(corpo);
   registrarUsoIA("atendente", estado);
-  return Response.json(corpo, { status, headers: { "cache-control": "no-store", "x-atendente": estado } });
+  return Response.json(saida, { status, headers: { "cache-control": "no-store", "x-atendente": estado } });
 }
 
 async function lerComLimite(ia: Ia, modelo: string, imagem: string, extra: Record<string, unknown>, ms: number): Promise<unknown> {
