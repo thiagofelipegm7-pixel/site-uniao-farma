@@ -1,0 +1,23 @@
+@layer base-direcao {
+  html body .aviso-estoque-loja {
+    display: grid;
+    gap: 0.75rem;
+    margin: 0.85rem 0 0;
+    padding: 0.95rem 1rem;
+    border-radius: 12px;
+    background: #ffe600;
+    color: #000;
+    text-align: left;
+  }
+
+  html body .aviso-estoque-loja p {
+    margin: 0;
+    color: #000;
+    font-size: 0.98rem;
+    line-height: 1.45;
+  }
+
+  html body .aviso-estoque-loja .button-whatsapp {
+    justify-self: start;
+  }
+}

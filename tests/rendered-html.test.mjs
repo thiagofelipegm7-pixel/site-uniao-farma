@@ -407,7 +407,14 @@ test("Fátima e Itacolomi voltam aos buscadores, com canonical e schema da próp
     assert.match(html, /Grupo de Ofertas no WhatsApp/, `${unit.pathname} mantém o grupo de ofertas`);
     assert.match(html, /Falar no WhatsApp/, `${unit.pathname} WhatsApp de contato geral`);
     assert.match(html, /Ligar[\s\S]{0,30}\(31\)/, `${unit.pathname} telefone`);
+    assert.match(html, /Estamos trabalhando para trazer o estoque desta loja para o site/, `${unit.pathname} aviso de estoque`);
+    assert.match(html, /peça pelo WhatsApp da loja que a gente confere pra você/, `${unit.pathname} convite do aviso`);
+    assert.match(html, /Falar no WhatsApp da loja/, `${unit.pathname} botão do aviso`);
+    assert.match(html, /Perguntas frequentes da loja/, `${unit.pathname} mantém o FAQ`);
+    assert.match(html, />Entrega</, `${unit.pathname} mantém o bloco de entrega`);
   }
+  const nacoes = await (await render("/nacoes-unidas")).text();
+  assert.doesNotMatch(nacoes, /Estamos trabalhando para trazer o estoque desta loja para o site/, "Nações Unidas não mostra o aviso");
   const mapa = await (await render("/sitemap.xml")).text();
   assert.match(mapa, /\/fatima</, "Fátima no mapa do site");
   assert.match(mapa, /\/itacolomi</, "Itacolomi no mapa do site");
