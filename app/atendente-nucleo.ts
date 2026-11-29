@@ -10,6 +10,7 @@ import { casaTermo, termosDaConsulta, textoDeBusca } from "./nacoes-unidas/produ
 import { carregarCatalogoCompleto, formatBRL, slugify, type CatalogoItem } from "./nacoes-unidas/produtos/catalogo";
 import { ehNbcal } from "./nacoes-unidas/produtos/produto";
 import receitaEstatica from "./nacoes-unidas/produtos/dados/receita-nacoes.json" with { type: "json" };
+import catalogoBuscaJson from "../public/dados/nacoes/catalogo-busca.json" with { type: "json" };
 import { ehFormulaInfantil } from "./nacoes-unidas/produtos/relacionados";
 import { sintomaConhecido } from "./nacoes-unidas/produtos/sintomas-otc";
 import {
@@ -85,9 +86,12 @@ export type MensagemAtendente = { papel: PapelAtendente; texto: string };
 export type ProdutoAtendente = {
   nome: string;
   precoFmt: string;
+  /** Preço oficial do catálogo, em centavos, para pôr na cesta sem reler o "R$". */
+  precoCentavos: number;
   slug: string;
   disponivel: boolean;
   url: string;
+  foto: string | null;
 };
 
 export type WhatsAppAtendente = { rotulo: string; href: string };
@@ -262,6 +266,38 @@ export function classificarPedido(texto: string): IntencaoAtendente {
 
 export type ProdutoBusca = ProdutoAtendente & { medicamento: boolean };
 
+type ItemCatalogoBusca = { nome: string; slug: string; precoCentavos: number; foto: string; busca: string };
+
+let fotosPorSlug: Map<string, string> | null = null;
+
+function mapaFotosCatalogo(): Map<string, string> {
+  if (fotosPorSlug) return fotosPorSlug;
+  fotosPorSlug = new Map();
+  for (const linha of catalogoBuscaJson as ItemCatalogoBusca[]) {
+    if (linha.slug && linha.foto) fotosPorSlug.set(linha.slug, linha.foto);
+  }
+  return fotosPorSlug;
+}
+
+function precoEmCentavos(preco: number): number {
+  return Math.round(preco * 100);
+}
+
+/** Monta o card com preço e foto oficiais do catálogo. Nunca inventa valor. */
+export function montarProduto(item: CatalogoItem, foto?: string | null): ProdutoAtendente {
+  const slug = slugify(item.nome);
+  const fotoCatalogo = foto ?? (item.ean ? `/produtos/${item.ean}.webp` : mapaFotosCatalogo().get(slug) ?? null);
+  return {
+    nome: nomeDeExibicao(item.nome),
+    precoFmt: formatBRL(item.preco),
+    precoCentavos: precoEmCentavos(item.preco),
+    slug,
+    disponivel: item.esgotado !== true,
+    url: `/nacoes-unidas/produtos/${slug}`,
+    foto: fotoCatalogo,
+  };
+}
+
 /** Busca no catálogo real. Separa medicamento (nunca listado) dos demais. */
 const PALAVRAS_PEDIDO = new Set([
   "tem", "têm", "tive", "vende", "vendem", "quero", "queria", "preciso", "procurando", "procuro",
@@ -292,13 +328,7 @@ export function buscarNoCatalogo(consulta: string, limite = MAX_PRODUTOS): { per
       continue;
     }
     if (permitidos.length >= limite) continue;
-    permitidos.push({
-      nome: nomeDeExibicao(r.item.nome),
-      precoFmt: formatBRL(r.item.preco),
-      slug: slugify(r.item.nome),
-      disponivel: r.item.esgotado !== true,
-      url: `/nacoes-unidas/produtos/${slugify(r.item.nome)}`,
-    });
+    permitidos.push(montarProduto(r.item));
   }
   return { permitidos, medicamentos };
 }
@@ -522,4 +552,132 @@ export function limparClassificacaoIA(bruto: unknown, fala: string): Classificac
 
 export function montarEntradaClassificacao(texto: string): string {
   return JSON.stringify({ pergunta: texto.slice(0, MAX_TEXTO) });
+}
+
+export const PROMPT_FOTO_ATENDENTE = `Você identifica o produto numa foto de embalagem de uma farmácia brasileira. Você NÃO é farmacêutico e NÃO recomenda nada.
+Saída: SOMENTE um JSON {"tipo":"produto"|"medicamento"|"receita"|"indefinido","nome":""}.
+Regras:
+- tipo=receita se a foto for receita médica, prescrição, receituário ou controle especial.
+- tipo=medicamento se a embalagem for remédio, medicamento, MIP, controlado, antibiótico ou pedir indicação de tratamento.
+- tipo=produto se for higiene, beleza, dermocosmético, bebê, conveniência ou outro item que não é remédio; "nome" é o nome curto visível na embalagem, sem inventar marca nem completar o que não der para ler.
+- tipo=indefinido se não der para ler; nome vazio.
+Nunca indique tratamento, nunca cite dose, nunca invente produto, nunca liste alternativa de remédio.`;
+
+export type TipoFotoAtendente = "produto" | "medicamento" | "receita" | "indefinido";
+export type IdentificacaoFoto = { tipo: TipoFotoAtendente; nome: string };
+
+const TIPOS_FOTO = new Set<TipoFotoAtendente>(["produto", "medicamento", "receita", "indefinido"]);
+
+/** Aceita só identificação válida. Nome curto, sem inventar campos. */
+export function limparIdentificacaoFoto(bruto: unknown): IdentificacaoFoto | null {
+  let dado: unknown = bruto;
+  if (typeof dado === "string") {
+    const inicio = dado.indexOf("{");
+    const fim = dado.lastIndexOf("}");
+    if (inicio < 0 || fim <= inicio) return null;
+    try {
+      dado = JSON.parse(dado.slice(inicio, fim + 1));
+    } catch {
+      return null;
+    }
+  }
+  if (!dado || typeof dado !== "object") return null;
+  const { tipo, nome } = dado as { tipo?: unknown; nome?: unknown };
+  if (typeof tipo !== "string" || !TIPOS_FOTO.has(tipo as TipoFotoAtendente)) return null;
+  const nomeLimpo = typeof nome === "string" ? nome.replace(/\s+/g, " ").trim().slice(0, 120) : "";
+  return { tipo: tipo as TipoFotoAtendente, nome: nomeLimpo };
+}
+
+/**
+ * Casa o nome lido na foto com o catálogo oficial (catalogo-busca.json + catálogo completo).
+ * Medicamento, MIP, controlado, NBCAL e fórmula nunca entram na lista.
+ */
+export function buscarFotoNoCatalogo(consulta: string, limite = MAX_PRODUTOS): { permitidos: ProdutoAtendente[]; medicamentos: number } {
+  const termos = termosDaConsulta(consulta).filter((t) => !PALAVRAS_PEDIDO.has(t) && t.length >= 2);
+  if (termos.length === 0) return { permitidos: [], medicamentos: 0 };
+  const restritos = nomesRestritos();
+  const porSlug = new Map(carregarCatalogoCompleto().itens.map((item) => [slugify(item.nome), item]));
+  const consultaBusca = textoDeBusca(consulta);
+  const prefixo = consultaBusca.slice(0, 15);
+  const ranqueados: { item: CatalogoItem; foto: string | null; medicamento: boolean; pontos: number }[] = [];
+  let medicamentosOrfaos = 0;
+  for (const linha of catalogoBuscaJson as ItemCatalogoBusca[]) {
+    const alvo = textoDeBusca(`${linha.nome} ${linha.busca}`);
+    const acertos = termos.filter((termo) => casaTermo(alvo, termo));
+    if (acertos.length === 0) continue;
+    const item = porSlug.get(linha.slug);
+    const medicamento = item
+      ? ehItemMedicamento(item, restritos)
+      : /\bmedicamentos?\b/.test(textoDeBusca(linha.busca)) || consultaFalaDeMedicamento(linha.nome);
+    if (!item) {
+      if (medicamento) medicamentosOrfaos += 1;
+      continue;
+    }
+    const nomeBusca = textoDeBusca(item.nome);
+    const pontos =
+      acertos.length * 2 +
+      (prefixo && nomeBusca.includes(prefixo) ? 3 : 0) +
+      (termos.every((t) => casaTermo(nomeBusca, t)) ? 10 : 0) +
+      (item.esgotado ? -5 : 0);
+    ranqueados.push({ item, foto: linha.foto || null, medicamento, pontos });
+  }
+  if (ranqueados.length === 0 && medicamentosOrfaos === 0) {
+    return buscarNoCatalogo(consulta, limite);
+  }
+  ranqueados.sort((a, b) => b.pontos - a.pontos);
+  const permitidos: ProdutoAtendente[] = [];
+  let medicamentos = medicamentosOrfaos;
+  const vistos = new Set<string>();
+  for (const r of ranqueados) {
+    const slug = slugify(r.item.nome);
+    if (vistos.has(slug)) continue;
+    vistos.add(slug);
+    if (r.medicamento) {
+      medicamentos += 1;
+      continue;
+    }
+    if (permitidos.length >= limite) continue;
+    permitidos.push(montarProduto(r.item, r.foto));
+  }
+  return { permitidos, medicamentos };
+}
+
+const TEXTO_FOTO_VAZIA =
+  "Não consegui identificar a embalagem. Tente uma foto mais nítida, de frente, com a marca visível.";
+
+const TEXTO_FOTO_NAO_ACHOU =
+  "Identifiquei a embalagem, mas não encontrei esse item no catálogo do site. Quer falar com a loja no WhatsApp para conferirmos?";
+
+/** Resposta da busca por foto: trava da Anvisa antes de qualquer lista. Preço só do catálogo. */
+export function responderFotoAtendente(identificacao: IdentificacaoFoto, lojaId?: string): RespostaAtendente {
+  const unit = lojaPorId(lojaId);
+  if (identificacao.tipo === "medicamento" || identificacao.tipo === "receita") return respostaFarmacia(unit);
+  const nome = identificacao.nome.trim();
+  if (!nome || identificacao.tipo === "indefinido") {
+    return {
+      texto: TEXTO_FOTO_VAZIA,
+      intencao: "produto",
+      produtos: [],
+      whatsapp: linkWhatsApp(unit, TEXTO_WHATSAPP_LOJA, "foto_indefinida"),
+    };
+  }
+  if (ehPedidoSaude(nome) || consultaFalaDeMedicamento(nome)) return respostaFarmacia(unit);
+  const { permitidos, medicamentos } = buscarFotoNoCatalogo(nome);
+  if (medicamentos > 0 && permitidos.length === 0) return respostaFarmacia(unit);
+  if (permitidos.length === 0) {
+    return {
+      texto: TEXTO_FOTO_NAO_ACHOU,
+      intencao: "produto",
+      produtos: [],
+      whatsapp: linkWhatsApp(unit, TEXTO_WHATSAPP_LOJA, "foto_nao_achada"),
+    };
+  }
+  return {
+    texto: permitidos.length === 1
+      ? `Encontrei isto no catálogo do site: ${permitidos[0].nome}. Preço e disponibilidade do dia.`
+      : "Encontrei estes itens no catálogo do site (preço e disponibilidade do dia).",
+    intencao: "produto",
+    produtos: permitidos,
+    whatsapp: linkWhatsApp(unit, TEXTO_WHATSAPP_LOJA, "foto"),
+  };
 }

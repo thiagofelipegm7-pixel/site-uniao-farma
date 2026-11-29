@@ -24,6 +24,9 @@
 .atendente-fab:focus-visible,
 .atendente-fechar:focus-visible,
 .atendente-enviar:focus-visible,
+.atendente-foto-botao:focus-visible,
+.atendente-por-cesta:focus-visible,
+.atendente-ver-cesta:focus-visible,
 .atendente-whatsapp:focus-visible,
 .atendente-produtos a:focus-visible {
   outline: 3px solid #000000;
@@ -135,16 +138,79 @@
   gap: 0.4rem;
 }
 
-.atendente-produtos a {
-  display: flex;
-  flex-direction: column;
-  gap: 0.1rem;
+.atendente-produtos li {
+  display: grid;
+  gap: 0.4rem;
   padding: 0.45rem 0.55rem;
   border-radius: 10px;
   background: #ffffff;
+}
+
+.atendente-produto-link {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.45rem;
+  align-items: center;
   color: #000000;
   text-decoration: underline;
   font-size: 0.88rem;
+}
+
+.atendente-produto-link span {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+
+.atendente-produto-foto {
+  width: 48px;
+  height: 48px;
+  object-fit: contain;
+  background: #ffffff;
+}
+
+.atendente-cesta-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.65rem;
+}
+
+.atendente-por-cesta {
+  border: 2px solid #000000;
+  background: var(--uf-action, #40baaf);
+  color: var(--uf-action-ink, #0a2d29);
+  font: inherit;
+  font-weight: 800;
+  font-size: 0.85rem;
+  cursor: pointer;
+  padding: 0.4rem 0.7rem;
+  border-radius: 999px;
+}
+
+.atendente-por-cesta:disabled {
+  cursor: default;
+}
+
+.atendente-ver-cesta {
+  border: 0;
+  background: none;
+  color: #000000;
+  font: inherit;
+  font-weight: 800;
+  font-size: 0.85rem;
+  text-decoration: underline;
+  cursor: pointer;
+  padding: 0.2rem 0;
+}
+
+.atendente-foto-previa {
+  display: block;
+  max-width: 140px;
+  max-height: 140px;
+  margin-top: 0.45rem;
+  border-radius: 10px;
+  object-fit: cover;
 }
 
 html body a.atendente-whatsapp {
@@ -173,11 +239,39 @@ html body a.atendente-whatsapp {
 
 .atendente-form {
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: auto 1fr auto;
   gap: 0.45rem 0.55rem;
   padding: 0.7rem 1rem calc(0.85rem + env(safe-area-inset-bottom));
   border-top: 1px solid color-mix(in srgb, #000000 12%, #ffffff);
   background: #ffffff;
+}
+
+.atendente-foto-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.atendente-foto-botao {
+  align-self: end;
+  width: 42px;
+  height: 42px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid #000000;
+  border-radius: 12px;
+  background: #ffffff;
+  color: #000000;
+  cursor: pointer;
+}
+
+.atendente-foto-botao:disabled {
+  border-style: dashed;
+  cursor: default;
 }
 
 .atendente-campo-rotulo {
@@ -198,7 +292,8 @@ html body a.atendente-whatsapp {
 }
 
 .atendente-campo:disabled,
-.atendente-enviar:disabled {
+.atendente-enviar:disabled,
+.atendente-foto-botao:disabled {
   border-style: dashed;
   opacity: 1;
 }

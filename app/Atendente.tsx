@@ -3,11 +3,19 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import type { ProdutoAtendente, WhatsAppAtendente } from "./atendente-nucleo";
+import { itemCestaDoAtendente } from "./atendente-cesta";
+import { trackEvent } from "./analytics";
+import { registrarEtapa } from "./funil";
+import { abrirReserva } from "./reserva/abrir-reserva";
+import { adicionar, atualizarReserva } from "./reserva/reserva-store";
+import { mostrarToast } from "./shop/ToastAdicionado";
+import { ErroImagem, prepararImagem } from "./receita-foto/imagem";
 import "./atendente.css";
 
 type MensagemTela = {
   papel: "usuario" | "assistente";
   texto: string;
+  fotoPreview?: string;
   produtos?: ProdutoAtendente[];
   whatsapp?: WhatsAppAtendente;
 };
@@ -18,12 +26,18 @@ const CPF_RE = /\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b/;
 
 const BOAS_VINDAS: MensagemTela = {
   papel: "assistente",
-  texto: "Olá! Sou o atendente do site da União Farma. Posso ajudar com produtos do catálogo (preço e disponibilidade), horários, endereços e entrega. Para medicamento, sintoma ou tratamento, falo com o farmacêutico no WhatsApp. Não indico remédios.",
+  texto: "Olá! Sou o atendente do site da União Farma. Posso ajudar com produtos do catálogo (preço e disponibilidade), horários, endereços e entrega. Também identifico a embalagem se você mandar uma foto. Para medicamento, sintoma ou tratamento, falo com o farmacêutico no WhatsApp. Não indico remédios.",
 };
 
 function ehCpf(texto: string): boolean {
   const m = texto.match(CPF_RE);
   return Boolean(m && m[0].replace(/\D/g, "").length === 11);
+}
+
+function semFoto(m: MensagemTela): MensagemTela {
+  if (!m.fotoPreview) return m;
+  const { fotoPreview: _omit, ...resto } = m;
+  return resto;
 }
 
 function lerHistorico(): MensagemTela[] {
@@ -34,6 +48,7 @@ function lerHistorico(): MensagemTela[] {
     if (!Array.isArray(dados.mensagens)) return [];
     return dados.mensagens
       .filter((m) => m && (m.papel === "usuario" || m.papel === "assistente") && typeof m.texto === "string" && !ehCpf(m.texto))
+      .map(semFoto)
       .slice(-MAX_HISTORICO);
   } catch {
     return [];
@@ -42,11 +57,74 @@ function lerHistorico(): MensagemTela[] {
 
 function gravarHistorico(mensagens: MensagemTela[]) {
   try {
-    const limpas = mensagens.filter((m) => !ehCpf(m.texto)).slice(-MAX_HISTORICO);
+    const limpas = mensagens.filter((m) => !ehCpf(m.texto)).map(semFoto).slice(-MAX_HISTORICO);
     localStorage.setItem(CHAVE, JSON.stringify({ mensagens: limpas }));
   } catch {
     // armazenamento cheio ou bloqueado: segue sem histórico
   }
+}
+
+function lerProdutos(bruto: unknown): ProdutoAtendente[] {
+  if (!Array.isArray(bruto)) return [];
+  return bruto.filter((p): p is ProdutoAtendente => {
+    if (!p || typeof p !== "object") return false;
+    const item = p as ProdutoAtendente;
+    return (
+      typeof item.nome === "string" &&
+      typeof item.precoFmt === "string" &&
+      typeof item.url === "string" &&
+      typeof item.slug === "string" &&
+      typeof item.precoCentavos === "number"
+    );
+  });
+}
+
+function CartaoProduto({ produto }: { produto: ProdutoAtendente }) {
+  const [naCesta, setNaCesta] = useState(false);
+  const verRef = useRef<HTMLButtonElement>(null);
+  const item = itemCestaDoAtendente(produto);
+
+  function porNaCesta() {
+    if (!item) return;
+    atualizarReserva((s) => adicionar(s, item, 1));
+    trackEvent("reserva_add", { unit: item.unitId, source: "atendente" });
+    registrarEtapa("add");
+    mostrarToast(`${item.nome} adicionado à cesta`);
+    setNaCesta(true);
+  }
+
+  return (
+    <li>
+      <a href={produto.url} className="atendente-produto-link">
+        {produto.foto ? <img className="atendente-produto-foto" src={produto.foto} alt="" width={48} height={48} /> : null}
+        <span>
+          <strong>{produto.nome}</strong>
+          <span>
+            {produto.precoFmt}
+            {produto.disponivel ? "" : " · indisponível no momento"}
+          </span>
+        </span>
+      </a>
+      {item ? (
+        <div className="atendente-cesta-acoes">
+          <button
+            type="button"
+            className="atendente-por-cesta"
+            onClick={porNaCesta}
+            disabled={naCesta}
+            aria-label={naCesta ? `${produto.nome} adicionado à cesta` : `Pôr ${produto.nome} na cesta`}
+          >
+            {naCesta ? "Adicionado" : "Pôr na cesta"}
+          </button>
+          {naCesta ? (
+            <button type="button" className="atendente-ver-cesta" ref={verRef} onClick={() => abrirReserva(verRef.current)}>
+              Ver cesta
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+    </li>
+  );
 }
 
 export default function Atendente() {
@@ -56,9 +134,11 @@ export default function Atendente() {
   const [mensagens, setMensagens] = useState<MensagemTela[]>([BOAS_VINDAS]);
   const [texto, setTexto] = useState("");
   const [enviando, setEnviando] = useState(false);
+  const [status, setStatus] = useState("");
   const [erro, setErro] = useState("");
   const listaRef = useRef<HTMLDivElement>(null);
   const campoRef = useRef<HTMLTextAreaElement>(null);
+  const fotoRef = useRef<HTMLInputElement>(null);
 
   const oculto = pathname.startsWith("/interno") || pathname.startsWith("/reserva");
 
@@ -72,6 +152,19 @@ export default function Atendente() {
     listaRef.current?.scrollTo({ top: listaRef.current.scrollHeight });
     campoRef.current?.focus();
   }, [aberto, mensagens, enviando]);
+
+  const aplicarResposta = useCallback((historico: MensagemTela[], dados: { texto?: unknown; produtos?: unknown; whatsapp?: unknown }) => {
+    if (typeof dados.texto !== "string" || !dados.texto.trim()) throw new Error("vazia");
+    const produtos = lerProdutos(dados.produtos);
+    const w = dados.whatsapp as WhatsAppAtendente | undefined;
+    const whatsapp =
+      w && typeof w.rotulo === "string" && typeof w.href === "string" && w.href.startsWith("https://wa.me/")
+        ? { rotulo: w.rotulo, href: w.href }
+        : undefined;
+    const proximo = [...historico, { papel: "assistente" as const, texto: dados.texto, produtos, whatsapp }].slice(-MAX_HISTORICO);
+    setMensagens(proximo);
+    gravarHistorico(proximo);
+  }, []);
 
   const enviar = useCallback(async () => {
     const fala = texto.replace(/\s+/g, " ").trim();
@@ -94,6 +187,7 @@ export default function Atendente() {
     setMensagens(historico);
     setTexto("");
     setErro("");
+    setStatus("Consultando o catálogo…");
     setEnviando(true);
     try {
       const corpo = {
@@ -108,33 +202,61 @@ export default function Atendente() {
         body: JSON.stringify(corpo),
       });
       if (!r.ok) throw new Error("falha");
-      const dados = (await r.json()) as { texto?: unknown; produtos?: unknown; whatsapp?: unknown };
-      if (typeof dados.texto !== "string" || !dados.texto.trim()) throw new Error("vazia");
-      const produtos = Array.isArray(dados.produtos)
-        ? dados.produtos.filter(
-            (p): p is ProdutoAtendente =>
-              Boolean(p) &&
-              typeof p === "object" &&
-              typeof (p as ProdutoAtendente).nome === "string" &&
-              typeof (p as ProdutoAtendente).precoFmt === "string" &&
-              typeof (p as ProdutoAtendente).url === "string",
-          )
-        : [];
-      const w = dados.whatsapp as WhatsAppAtendente | undefined;
-      const whatsapp =
-        w && typeof w.rotulo === "string" && typeof w.href === "string" && w.href.startsWith("https://wa.me/")
-          ? { rotulo: w.rotulo, href: w.href }
-          : undefined;
-      const proximo = [...historico, { papel: "assistente" as const, texto: dados.texto, produtos, whatsapp }].slice(-MAX_HISTORICO);
-      setMensagens(proximo);
-      gravarHistorico(proximo);
+      aplicarResposta(historico, (await r.json()) as { texto?: unknown; produtos?: unknown; whatsapp?: unknown });
     } catch {
       setErro("Não consegui responder agora. Tente de novo em instantes.");
       setMensagens(historico);
     } finally {
       setEnviando(false);
+      setStatus("");
     }
-  }, [texto, enviando, mensagens]);
+  }, [texto, enviando, mensagens, aplicarResposta]);
+
+  const enviarFoto = useCallback(
+    async (arquivo: File) => {
+      if (enviando) return;
+      setErro("");
+      setEnviando(true);
+      setStatus("Preparando a foto…");
+      try {
+        const blob = await prepararImagem(arquivo);
+        // data: URL: a política de segurança do site não aceita blob: nas imagens.
+        const previa = await new Promise<string>((ok, falha) => {
+          const leitor = new FileReader();
+          leitor.onload = () => ok(String(leitor.result));
+          leitor.onerror = () => falha(new Error("falha"));
+          leitor.readAsDataURL(blob);
+        });
+        const usuario: MensagemTela = { papel: "usuario", texto: "Foto da embalagem.", fotoPreview: previa };
+        const historico = [...mensagens, usuario].slice(-MAX_HISTORICO);
+        setMensagens(historico);
+        gravarHistorico(historico);
+        setStatus("Identificando a embalagem…");
+        const r = await fetch("/api/atendente/foto", {
+          method: "POST",
+          headers: { "content-type": blob.type || "image/jpeg" },
+          body: blob,
+        });
+        if (r.status === 429) throw new Error("limite");
+        if (r.status === 413) throw new Error("grande");
+        if (r.status === 415) throw new Error("formato");
+        if (!r.ok) throw new Error("falha");
+        aplicarResposta(historico, (await r.json()) as { texto?: unknown; produtos?: unknown; whatsapp?: unknown });
+      } catch (e) {
+        if (e instanceof ErroImagem && e.motivo === "grande") setErro("Essa foto está grande demais. Tente outra, mais próxima da embalagem.");
+        else if (e instanceof ErroImagem && e.motivo === "formato") setErro("Envie uma foto da embalagem (JPEG, PNG ou WebP).");
+        else if (e instanceof Error && e.message === "limite") setErro("Muitas fotos em pouco tempo. Tente de novo daqui a alguns minutos.");
+        else if (e instanceof Error && e.message === "grande") setErro("Essa foto está grande demais. Tente outra, mais próxima da embalagem.");
+        else if (e instanceof Error && e.message === "formato") setErro("Envie uma foto da embalagem (JPEG, PNG ou WebP).");
+        else setErro("Não consegui identificar a embalagem agora. Tente de novo em instantes.");
+      } finally {
+        setEnviando(false);
+        setStatus("");
+        if (fotoRef.current) fotoRef.current.value = "";
+      }
+    },
+    [enviando, mensagens, aplicarResposta],
+  );
 
   if (oculto) return null;
 
@@ -155,18 +277,11 @@ export default function Atendente() {
             {mensagens.map((m, i) => (
               <div key={`${m.papel}-${i}`} className={`atendente-msg is-${m.papel}`}>
                 <p>{m.texto}</p>
+                {m.fotoPreview ? <img className="atendente-foto-previa" src={m.fotoPreview} alt="Foto da embalagem enviada" /> : null}
                 {m.produtos && m.produtos.length > 0 ? (
                   <ul className="atendente-produtos">
                     {m.produtos.map((p) => (
-                      <li key={p.slug}>
-                        <a href={p.url}>
-                          <strong>{p.nome}</strong>
-                          <span>
-                            {p.precoFmt}
-                            {p.disponivel ? "" : " · indisponível no momento"}
-                          </span>
-                        </a>
-                      </li>
+                      <CartaoProduto key={p.slug} produto={p} />
                     ))}
                   </ul>
                 ) : null}
@@ -177,7 +292,7 @@ export default function Atendente() {
                 ) : null}
               </div>
             ))}
-            {enviando ? <p className="atendente-status">Consultando o catálogo…</p> : null}
+            {enviando && status ? <p className="atendente-status">{status}</p> : null}
             {erro ? <p className="atendente-erro" role="alert">{erro}</p> : null}
           </div>
           <form
@@ -190,6 +305,33 @@ export default function Atendente() {
             <label className="atendente-campo-rotulo" htmlFor="atendente-campo">
               Sua mensagem
             </label>
+            <input
+              ref={fotoRef}
+              id="atendente-foto"
+              className="atendente-foto-input"
+              type="file"
+              accept="image/*"
+              capture="environment"
+              disabled={enviando}
+              aria-label="Enviar foto da embalagem"
+              onChange={(e) => {
+                const arquivo = e.target.files?.[0];
+                if (arquivo) void enviarFoto(arquivo);
+              }}
+            />
+            <button
+              type="button"
+              className="atendente-foto-botao"
+              disabled={enviando}
+              aria-label="Enviar foto da embalagem"
+              onClick={() => fotoRef.current?.click()}
+            >
+              <svg width="22" height="22" viewBox="0 0 22 22" fill="none" aria-hidden="true">
+                <rect x="3" y="6" width="16" height="12" rx="2" stroke="currentColor" strokeWidth="2" />
+                <circle cx="11" cy="12" r="3" stroke="currentColor" strokeWidth="2" />
+                <path d="M8 6 9.2 3.8h3.6L14 6" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
+              </svg>
+            </button>
             <textarea
               id="atendente-campo"
               ref={campoRef}
@@ -198,7 +340,7 @@ export default function Atendente() {
               maxLength={400}
               value={texto}
               disabled={enviando}
-              placeholder="Ex.: horário da loja, protetor solar, entrega no bairro"
+              placeholder="Ex.: horário da loja, protetor solar, ou uma foto da embalagem"
               onChange={(e) => setTexto(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !e.shiftKey) {
