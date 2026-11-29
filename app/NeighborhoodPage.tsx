@@ -10,6 +10,7 @@ import { UNIT_PHOTOS } from "./unit-photos";
 import { responsiveSrcSet } from "./responsive-images";
 import { WHATSAPP_MESSAGES } from "./whatsapp-messages";
 import { NotaEFaixaLoja } from "./visual-fase2";
+import AvisoEstoqueLoja from "./AvisoEstoqueLoja";
 
 const SHORT_LABEL: Record<Unit["id"], string> = {
   fatima: "Fátima",
@@ -73,6 +74,7 @@ export default function NeighborhoodPage({ unit }: { unit: Unit }) {
         <p className="hours-static">Horário: {getShortHoursPhrase(unit)}.</p>
         <UnitStatusBadge unit={unit} />
         <NotaEFaixaLoja unitId={unit.id} />
+        {institucional ? <AvisoEstoqueLoja unit={unit} /> : null}
         <div className="neighborhood-actions">
           {institucional ? (
             <a className="button button-whatsapp" href={buildWhatsAppUrl(unit, "Oi, União Farma!", { campaign: "bairro", content: `${unit.id}_contato` })} target="_blank" rel="noreferrer">Falar no WhatsApp</a>
