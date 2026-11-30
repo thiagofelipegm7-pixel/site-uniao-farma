@@ -27,6 +27,44 @@ const EAN_OVERRIDE: Record<string, string> = {
 
 type Mudanca = { q: string; t: string; n: string; c: string; de?: number; para?: number };
 
+let eansComFotoMemo: Set<string> | null = null;
+let estaticoMemo: {
+  categoriasBase: Map<string, string>;
+  sistemaRestrito: Set<string>;
+  totalSite: number;
+} | null = null;
+const descricaoMemo = new Map<string, { com: boolean; obj: { t: string; o: string; f?: string } } | null>();
+
+function dadosEstaticos() {
+  if (!eansComFotoMemo) eansComFotoMemo = new Set(Object.values(FOTOS_NACOES));
+  if (!estaticoMemo) {
+    const completo = carregarCatalogoCompleto();
+    const restritos = carregarRestritos();
+    const categoriasBase = new Map<string, string>();
+    for (const i of completo.itens) categoriasBase.set(chaveDeNome(i.nome), i.categoria);
+    for (const i of restritos.receita) categoriasBase.set(chaveDeNome(i.nome), "Medicamentos");
+    for (const i of restritos.controlados) categoriasBase.set(chaveDeNome(i.nome), "Medicamentos");
+    const sistemaRestrito = new Set<string>();
+    for (const i of [...restritos.receita, ...restritos.controlados]) sistemaRestrito.add(chaveDeNome(i.nome));
+    estaticoMemo = {
+      categoriasBase,
+      sistemaRestrito,
+      totalSite: completo.itens.length + restritos.receita.length + restritos.controlados.length,
+    };
+  }
+  return { eansComFoto: eansComFotoMemo, ...estaticoMemo };
+}
+
+function descricaoMemoizada(nome: string) {
+  let cached = descricaoMemo.get(nome);
+  if (cached === undefined) {
+    const d = descricaoDoProduto(slugify(nome));
+    cached = d ? { com: d.origem !== "modelo", obj: { t: d.texto, o: d.origem, ...(d.fonte ? { f: d.fonte } : {}) } } : null;
+    descricaoMemo.set(nome, cached);
+  }
+  return cached;
+}
+
 /** O que mudou no catálogo nos últimos 7 dias (novo, esgotou, voltou, preço), do mais novo para o mais antigo. Escrito pela sincronização; sem estoque nem código de barras. */
 function mudancasRecentes(agora = Date.now()): Mudanca[] {
   const lista = Array.isArray((mudancasJson as { eventos?: unknown }).eventos) ? ((mudancasJson as { eventos: Mudanca[] }).eventos) : [];
@@ -62,17 +100,12 @@ export async function GET() {
     return it;
   });
 
-  const categorias = new Map<string, string>();
-  for (const i of carregarCatalogoCompleto().itens) categorias.set(chaveDeNome(i.nome), i.categoria);
-  const restritos = carregarRestritos();
-  // Produtos especiais (controlados e com receita) entram como Medicamentos; o badge indica o tipo.
-  for (const i of restritos.receita) categorias.set(chaveDeNome(i.nome), "Medicamentos");
-  for (const i of restritos.controlados) categorias.set(chaveDeNome(i.nome), "Medicamentos");
+  const { eansComFoto, categoriasBase, sistemaRestrito, totalSite } = dadosEstaticos();
+  const categorias = new Map(categoriasBase);
 
   const categoriasOvr = db ? await mapaDeCategorias(db).catch(() => ({} as Awaited<ReturnType<typeof mapaDeCategorias>>)) : {};
   for (const [k, v] of Object.entries(categoriasOvr)) categorias.set(k, v.categoria);
 
-  const eansComFoto = new Set(Object.values(FOTOS_NACOES));
   const linhas = montarLinhas(itens, eansComFoto, categorias);
   // Fotos já enviadas pelo painel e ainda não publicadas no site.
   // Consultas independentes rodam juntas, em vez de uma depois da outra.
@@ -87,16 +120,14 @@ export async function GET() {
   ]);
   const pendentes = db ? pendentesBr.map((f) => f.ean) : [];
   const removidas = db ? removidasBr.map((r) => r.ean) : [];
-  const sistemaRestrito = new Set<string>();
-  for (const i of [...restritos.receita, ...restritos.controlados]) sistemaRestrito.add(chaveDeNome(i.nome));
   // Produtos que já têm texto de pesquisa ou de IA na página (para o filtro "Sem descrição"; sem o texto em si, só o código).
   const comDescricao: string[] = [];
   const descricoes: Record<string, { t: string; o: string; f?: string }> = {};
   for (const l of linhas) {
-    const d = descricaoDoProduto(slugify(l.nome));
+    const d = descricaoMemoizada(l.nome);
     if (!d) continue;
-    descricoes[l.ean] = { t: d.texto, o: d.origem, ...(d.fonte ? { f: d.fonte } : {}) };
-    if (d.origem !== "modelo") comDescricao.push(l.ean);
+    descricoes[l.ean] = d.obj;
+    if (d.com) comDescricao.push(l.ean);
   }
   const listaCategorias = [...new Set(linhas.map((l) => l.categoria))].sort((a, b) => (a === SEM_CATEGORIA ? 1 : b === SEM_CATEGORIA ? -1 : a.localeCompare(b, "pt-BR")));
   return Response.json(
@@ -105,7 +136,7 @@ export async function GET() {
       geradoEm: exportado.geradoEm,
       resumo: resumirFotos(linhas),
       // Como os números fecham: PC, o que o site lista e o que o painel conta (sem quantidades em estoque).
-      reconciliacao: reconciliarContagens(exportado.itens, carregarCatalogoCompleto().itens.length + restritos.receita.length + restritos.controlados.length),
+      reconciliacao: reconciliarContagens(exportado.itens, totalSite),
       categorias: listaCategorias,
       pendentes,
       nomes,
