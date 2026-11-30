@@ -26,7 +26,7 @@ async function ler<T>(url: string): Promise<T | null> {
   }
 }
 
-/** Tela inicial da equipe: as 3 tarefas principais (atender, corrigir, ver alertas) em uma tela só. */
+/** Tela inicial da equipe: atendimento, separação, correções de catálogo e alertas. */
 export default function PainelInicio() {
   const { unit, temEstoque, pronta } = usarLojaPainel();
   const [busca, setBusca] = useState("");
@@ -77,7 +77,7 @@ export default function PainelInicio() {
   return (
     <section className="painel-inicio">
       <h1>Área interna</h1>
-      <p className="pi-lead">As três coisas que a equipe faz, em uma tela só.</p>
+      <p className="pi-lead">Atender, separar, corrigir e acompanhar a operação.</p>
 
       <div className="pi-grade">
         <article className="pi-cartao" aria-labelledby="pi-corrigir">
@@ -111,6 +111,12 @@ export default function PainelInicio() {
               <a className="pi-acao" href={whatsappLoja} target="_blank" rel="noreferrer">Abrir o WhatsApp da {unit.legalLabel}</a>
             </>
           )}
+        </article>
+
+        <article className="pi-cartao" aria-labelledby="pi-separar">
+          <h2 id="pi-separar">Separar um pedido</h2>
+          <p>Confira os itens, registre faltas e acompanhe pedidos até a entrega ou retirada.</p>
+          <a className="pi-acao" href="/interno/separacao">Abrir a fila de separação</a>
         </article>
 
         <article className="pi-cartao pi-largo" aria-labelledby="pi-alertas">

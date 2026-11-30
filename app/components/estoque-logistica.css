@@ -1,0 +1,125 @@
+.estoque-sync,
+.estoque-reposicao {
+  border: 1px solid var(--borda, #e3e6e8);
+  border-radius: 14px;
+  padding: 16px;
+  margin: 18px 0;
+}
+
+.estoque-sync {
+  display: grid;
+  gap: 4px;
+}
+
+.estoque-sync-atrasado {
+  border-color: #d9a441;
+  background: #fff8e7;
+  color: #573a00;
+}
+.estoque-reposicao .estoque-sync-atrasado { padding: 0.65rem 0.75rem; border-radius: 8px; font-weight: 700; }
+
+.estoque-sync-ok {
+  border-color: #8fc5a0;
+  background: #f0faf3;
+  color: #17472a;
+}
+
+.estoque-sync p,
+.estoque-reposicao-cabeca p,
+.estoque-nota {
+  margin: 4px 0 0;
+}
+
+.estoque-reposicao-cabeca {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.estoque-reposicao-cabeca h2 {
+  margin: 0;
+}
+
+.estoque-reposicao-cabeca label,
+.estoque-busca {
+  display: grid;
+  gap: 6px;
+  font-weight: 600;
+}
+
+.estoque-reposicao-cabeca select,
+.estoque-busca input {
+  min-height: 42px;
+  border: 1px solid var(--borda, #cbd1d5);
+  border-radius: 9px;
+  padding: 8px 10px;
+  background: #fff;
+  color: inherit;
+}
+
+.estoque-nota {
+  color: var(--texto-secundario, #59636c);
+  font-size: .92em;
+}
+
+.estoque-reposicao-lista {
+  list-style: none;
+  padding: 0;
+  margin: 12px 0;
+  display: grid;
+  gap: 8px;
+}
+
+.estoque-reposicao-lista li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid var(--borda, #e3e6e8);
+  padding: 8px 0;
+}
+
+.estoque-reposicao-lista .estoque-reposicao-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+
+.estoque-reposicao-lista li span {
+  display: grid;
+  gap: 3px;
+}
+
+.estoque-reposicao-lista small {
+  color: var(--texto-secundario, #59636c);
+}
+
+.estoque-reposicao-produto { display: grid; gap: 3px; min-width: 0; }
+.estoque-reposicao-detalhes { grid-column: 1 / -1; color: var(--texto-secundario, #59636c); font-size: .85em; }
+.estoque-reposicao-detalhes summary { cursor: pointer; font-weight: 700; }
+.estoque-reposicao-campos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 12px 0; }
+.estoque-reposicao-campos label { display: grid; gap: 5px; font-weight: 600; }
+.estoque-reposicao-campos input { min-height: 38px; width: 100%; box-sizing: border-box; padding: 6px 8px; border: 1px solid var(--borda, #cbd1d5); border-radius: 8px; }
+.estoque-reposicao-campos button { min-height: 38px; }
+
+.estoque-busca {
+  margin: 18px 0;
+  max-width: 460px;
+}
+
+.estoque-grupo > button,
+.estoque-reposicao > button {
+  min-height: 40px;
+  margin: 8px 0 16px;
+}
+
+@media (max-width: 620px) {
+  .estoque-reposicao-cabeca,
+  .estoque-reposicao-lista li {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .estoque-reposicao-lista .estoque-reposicao-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+  .estoque-reposicao-campos { grid-template-columns: minmax(0, 1fr); }
+}
