@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { UNITS } from "./site-config";
 import { operadoresStaff } from "./staff-auth";
-import { sendWhatsAppText, type MensagemCrmWhatsApp } from "./whatsapp-cloud";
+import { provedorWhatsApp, sendWhatsAppText, type MensagemCrmWhatsApp } from "./whatsapp-cloud";
 
 export const ESTADOS_CRM = ["novo", "em_atendimento", "aguardando", "aguardando_loja", "encerrado"] as const;
 export type EstadoCrm = (typeof ESTADOS_CRM)[number];
@@ -123,7 +123,11 @@ export function modoCrm(url: URL): ModoCrm {
 }
 
 export function envioCrmDisponivel(modo: ModoCrm) {
-  return modo === "demo" || Boolean(process.env.WHATSAPP_ACCESS_TOKEN?.trim());
+  const credencial = provedorWhatsApp() === "360dialog"
+    ? process.env.WHATSAPP_360DIALOG_API_KEY?.trim() || process.env.WHATSAPP_360DIALOG_API_KEY_NACOES?.trim() ||
+      process.env.WHATSAPP_360DIALOG_API_KEY_FATIMA?.trim() || process.env.WHATSAPP_360DIALOG_API_KEY_ITACOLOMI?.trim()
+    : process.env.WHATSAPP_ACCESS_TOKEN?.trim();
+  return modo === "demo" || Boolean(credencial);
 }
 
 async function prepararBanco(db: BancoCrm) {
@@ -189,6 +193,7 @@ export async function registrarMensagensCrm(eventos: MensagemCrmWhatsApp[]) {
   for (const evento of eventos) {
     if (evento.criadaEm < limite) continue;
     const entrada = evento.tipo === "entrada";
+    const historico = Boolean(evento.historico);
     const conversa = await localizarConversa(db, evento);
     const mensagem = `${evento.tipo}:${evento.id}`;
     const operacoes = [
@@ -203,12 +208,14 @@ export async function registrarMensagensCrm(eventos: MensagemCrmWhatsApp[]) {
           ultima_entrada_em = MAX(ultima_entrada_em, excluded.ultima_entrada_em),
           nao_lidas = nao_lidas + excluded.nao_lidas,
           status = CASE
+            WHEN ? = 1 THEN status
             WHEN status = 'encerrado' AND excluded.ultima_entrada_em >= (substr(atualizado_em, 1, 19) || '.000Z') THEN 'novo'
             WHEN status = 'aguardando' AND excluded.ultima_entrada_em > ultima_entrada_em THEN 'em_atendimento'
             WHEN status = 'novo' AND excluded.status = 'em_atendimento' AND excluded.atualizado_em >= ultima_entrada_em THEN 'em_atendimento'
             ELSE status END`).bind(
         conversa, evento.canal, evento.unidade, evento.telefone, evento.nome,
-        evento.criadaEm, entrada ? evento.criadaEm : "", Number(entrada), entrada ? "novo" : "em_atendimento", mensagem,
+        evento.criadaEm, entrada ? evento.criadaEm : "", Number(entrada && !historico),
+        historico ? "encerrado" : entrada ? "novo" : "em_atendimento", mensagem, Number(historico),
       ),
       db.prepare(`INSERT INTO whatsapp_crm_mensagens (id, conversa_id, tipo, texto, criada_em)
         VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING`).bind(
@@ -219,6 +226,30 @@ export async function registrarMensagensCrm(eventos: MensagemCrmWhatsApp[]) {
       SELECT ?, ?, id FROM whatsapp_crm_conversas WHERE id = ?
       ON CONFLICT(canal, bsuid) DO UPDATE SET conversa_id = excluded.conversa_id`).bind(evento.canal, evento.bsuid, conversa));
     await db.batch(operacoes);
+  }
+}
+
+export async function registrarContatosCoexistencia(contatos: Array<{ unidade: string; telefone: string; nome: string }>) {
+  if (!contatos.length) return;
+  const db = bancoCrm();
+  await limparCrm(db);
+  const agora = new Date().toISOString();
+  for (const contato of contatos) {
+    const atual = await db.prepare(`SELECT id, nome, atualizado_por AS atualizadoPor FROM whatsapp_crm_contatos_v2
+      WHERE modo = 'real' AND unidade = ? AND telefone = ?`).bind(contato.unidade, contato.telefone)
+      .first<{ id: string; nome: string; atualizadoPor: string }>();
+    if (atual) {
+      if (atual.atualizadoPor === "whatsapp") {
+        await db.prepare(`UPDATE whatsapp_crm_contatos_v2 SET nome = ?, atualizado_em = ?, atualizado_por = 'whatsapp'
+          WHERE id = ?`).bind(contato.nome || atual.nome, agora, atual.id).run();
+      }
+      continue;
+    }
+    const id = `real:${contato.unidade}:${contato.telefone}`;
+    await db.prepare(`INSERT INTO whatsapp_crm_contatos_v2
+      (id, modo, unidade, nome, telefone, observacoes, atualizado_em, atualizado_por)
+      VALUES (?, 'real', ?, ?, ?, '', ?, 'whatsapp') ON CONFLICT(id) DO NOTHING`)
+      .bind(id, contato.unidade, contato.nome || contato.telefone, contato.telefone, agora).run();
   }
 }
 

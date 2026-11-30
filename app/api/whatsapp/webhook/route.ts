@@ -5,11 +5,20 @@ import {
 import {
   extractInboundMessages,
   extrairMensagensCrm,
+  extrairContatosCoexistencia,
+  provedorWhatsApp,
+  verify360DialogWebhookSecret,
   verifyWhatsAppSignature,
 } from "../../../whatsapp-cloud";
-import { crmWhatsAppHabilitado, registrarMensagensCrm } from "../../../whatsapp-crm-store";
+import { crmWhatsAppHabilitado, registrarContatosCoexistencia, registrarMensagensCrm } from "../../../whatsapp-crm-store";
 
 export async function GET(request: Request) {
+  if (provedorWhatsApp() === "360dialog") {
+    return verify360DialogWebhookSecret(request.headers.get("x-uniao-farma-webhook-secret"))
+      ? new NextResponse("Webhook pronto", { status: 200, headers: { "Cache-Control": "no-store" } })
+      : new NextResponse("Forbidden", { status: 403, headers: { "Cache-Control": "no-store" } });
+  }
+
   const url = new URL(request.url);
   const mode = url.searchParams.get("hub.mode");
   const token = url.searchParams.get("hub.verify_token");
@@ -31,17 +40,15 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const appSecret = process.env.WHATSAPP_APP_SECRET?.trim();
-  if (!appSecret) {
-    return NextResponse.json(
-      { ok: false, error: "missing_app_secret" },
-      { status: 503, headers: { "Cache-Control": "no-store" } },
-    );
-  }
-
   const rawBody = await request.text();
-  const signature = request.headers.get("x-hub-signature-256");
-  const valid = await verifyWhatsAppSignature(rawBody, signature, appSecret);
+  const is360Dialog = provedorWhatsApp() === "360dialog";
+  const appSecret = process.env.WHATSAPP_APP_SECRET?.trim();
+  if (!is360Dialog && !appSecret) {
+    return NextResponse.json({ ok: false, error: "missing_app_secret" }, { status: 503, headers: { "Cache-Control": "no-store" } });
+  }
+  const valid = is360Dialog
+    ? verify360DialogWebhookSecret(request.headers.get("x-uniao-farma-webhook-secret"))
+    : await verifyWhatsAppSignature(rawBody, request.headers.get("x-hub-signature-256"), appSecret!);
   if (!valid) {
     return NextResponse.json(
       { ok: false, error: "invalid_signature" },
@@ -62,6 +69,7 @@ export async function POST(request: Request) {
   if (crmWhatsAppHabilitado()) {
     try {
       await registrarMensagensCrm(extrairMensagensCrm(payload));
+      await registrarContatosCoexistencia(extrairContatosCoexistencia(payload));
     } catch {
       // Permite que a Meta tente novamente, sem registrar conteúdo pessoal no log.
       console.error("[whatsapp-crm] Falha ao armazenar entrada.");

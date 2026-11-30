@@ -1,4 +1,22 @@
-# Configurar o webhook do WhatsApp Cloud API
+# Configurar o webhook do WhatsApp Business
+
+## 360dialog (inclui Coexistência)
+
+O CRM aceita mensagens recebidas, ecos enviados pelo WhatsApp Business no celular (`smb_message_echoes`), sincronização de contatos (`smb_app_state_sync`) e lotes de histórico quando o provedor os encaminhar. As respostas do CRM são enviadas pela API do canal 360dialog.
+
+No Cloudflare Worker, configure em **Production**:
+
+- `WHATSAPP_PROVIDER=360dialog`
+- `WHATSAPP_360DIALOG_API_KEY_NACOES` com a chave do canal Nações Unidas; use variáveis equivalentes para outras unidades. Se houver apenas um canal, pode usar `WHATSAPP_360DIALOG_API_KEY`.
+- `WHATSAPP_360DIALOG_WEBHOOK_SECRET` com um segredo aleatório longo.
+- `WHATSAPP_PHONE_ID_NACOES` com o Phone Number ID do canal.
+- `CRM_WHATSAPP_ENABLED=on`
+
+No 360dialog Hub, configure o Channel Webhook para `https://xn--uniofarmasabar-8gbu.com.br/api/whatsapp/webhook` e inclua o cabeçalho adicional `x-uniao-farma-webhook-secret` com o mesmo segredo do Worker. Se usar Multi-Webhook, adicione esse endereço e o cabeçalho ao destino.
+
+Ative a Coexistência pelo fluxo próprio do 360dialog. Depois de conectar, confirme mensagens e ecos no CRM. A API key é específica do canal; não a coloque no GitHub nem a envie pelo chat. Clientes diretos podem precisar sincronizar o histórico pelo Hub.
+
+## Meta Cloud API direta
 
 Use este passo a passo no painel da Meta. O endpoint público é:
 
