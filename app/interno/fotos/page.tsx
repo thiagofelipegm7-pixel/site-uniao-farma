@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import PainelFotos from "../../components/PainelFotos";
+import PainelFotosClient from "./PainelFotosClient";
 
 export const metadata: Metadata = {
   title: "Fotos dos produtos",
@@ -7,5 +7,5 @@ export const metadata: Metadata = {
 };
 
 export default function FotosInternoPage() {
-  return <PainelFotos modo="produtos" descricao="" />;
+  return <PainelFotosClient />;
 }
