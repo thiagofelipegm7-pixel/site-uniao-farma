@@ -1,0 +1,197 @@
+import { normalizarTelefone } from "./reserva/lembrete-recompra";
+import { unidadeDaRetirada } from "./retirada";
+
+export type NivelSla = "normal" | "atencao" | "atrasado";
+export type FiltroEtapaExpedicao = "todas" | "pendente" | "separando" | "aguardando_cliente" | "pronto" | "saida";
+export type FiltroModoExpedicao = "todos" | "casa" | "retirar";
+
+export type OpcoesEtiqueta = {
+  maquininha: boolean;
+  troco: boolean;
+  receita: boolean;
+  geladeira: boolean;
+  observacao: string;
+};
+
+export type DadosEtiquetaSacola = {
+  codigo: string;
+  unidade: string;
+  modo: "retirar" | "casa";
+  criadoEm: string;
+  totalCentavos: number;
+  responsavel?: string;
+  itens: Array<{
+    nome: string;
+    quantidade: number;
+    estado?: "pendente" | "separado" | "indisponivel" | "substituido";
+    nota?: string;
+  }>;
+  opcoes: OpcoesEtiqueta;
+};
+
+/** Classifica o tempo decorrido do pedido em normal (<30m), atenção (>=30m) ou atrasado (>=45m). */
+export function classificarSla(criadoEm: string, agoraMs: number): { minutos: number; nivel: NivelSla } {
+  const inicio = Date.parse(criadoEm);
+  if (!Number.isFinite(inicio) || !Number.isFinite(agoraMs)) {
+    return { minutos: 0, nivel: "normal" };
+  }
+  const minutos = Math.max(0, Math.floor((agoraMs - inicio) / 60_000));
+  const nivel: NivelSla = minutos >= 45 ? "atrasado" : minutos >= 30 ? "atencao" : "normal";
+  return { minutos, nivel };
+}
+
+/** Monta a mensagem padrão avisando que o pedido de retirada está pronto no balcão. */
+export function mensagemRetiradaPronta({ codigo, unidade }: { codigo: string; unidade: string }): string {
+  const nomeUnidade = unidadeDaRetirada(unidade).shortName;
+  return `Olá! Seu pedido #${codigo} da União Farma (${nomeUnidade}) já está separado e pronto para retirada no balcão.`;
+}
+
+/** Gera link do WhatsApp para avisar o cliente que o pedido de retirada está pronto. */
+export function linkRetiradaPronta(telefone: string | null, dados: { codigo: string; unidade: string }): string {
+  const msg = encodeURIComponent(mensagemRetiradaPronta(dados));
+  const digitos = telefone ? normalizarTelefone(telefone) : null;
+  return digitos ? `https://wa.me/${digitos}?text=${msg}` : `https://wa.me/?text=${msg}`;
+}
+
+/** Filtra a fila de expedição por etapa, modo (entrega/retirada) e termo de busca. */
+export function filtrarFilaExpedicao<
+  T extends { codigo: string; modo: "retirar" | "casa"; itens: Array<{ nome: string }>; logistica: { etapa: string } },
+>(
+  pedidos: readonly T[],
+  filtros: { etapa: FiltroEtapaExpedicao; modo: FiltroModoExpedicao; busca: string },
+): T[] {
+  const termo = filtros.busca.trim().toLocaleLowerCase("pt-BR");
+  return pedidos.filter((p) => {
+    if (filtros.etapa === "saida") {
+      if (p.logistica.etapa !== "em_entrega" && p.logistica.etapa !== "aguardando_retirada") return false;
+    } else if (filtros.etapa !== "todas") {
+      if (p.logistica.etapa !== filtros.etapa) return false;
+    }
+
+    if (filtros.modo !== "todos" && p.modo !== filtros.modo) {
+      return false;
+    }
+
+    if (termo) {
+      const bateCodigo = p.codigo.toLocaleLowerCase("pt-BR").includes(termo);
+      const bateItem = p.itens.some((item) => item.nome.toLocaleLowerCase("pt-BR").includes(termo));
+      if (!bateCodigo && !bateItem) return false;
+    }
+
+    return true;
+  });
+}
+
+/** Escapa caracteres especiais para evitar HTML inválido ou injeção na etiqueta impressa. */
+export function escaparHtml(texto: string): string {
+  return texto
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}
+
+function formatarReais(centavos: number): string {
+  const valor = Number.isFinite(centavos) ? centavos / 100 : 0;
+  return valor.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+}
+
+function formatarDataHoraSp(iso: string): string {
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return "—";
+  return new Intl.DateTimeFormat("pt-BR", {
+    dateStyle: "short",
+    timeStyle: "short",
+    timeZone: "America/Sao_Paulo",
+  }).format(dt);
+}
+
+/** Gera HTML pronto para impressão térmica (80mm) ou A4 da etiqueta de sacola. */
+export function gerarHtmlEtiquetaSacola(dados: DadosEtiquetaSacola): string {
+  const nomeUnidade = unidadeDaRetirada(dados.unidade).shortName;
+  const modoRotulo = dados.modo === "casa" ? "ENTREGA" : "RETIRADA NO BALCÃO";
+  const dataHora = formatarDataHoraSp(dados.criadoEm);
+  const responsavel = dados.responsavel?.trim() ?? "";
+
+  const flagsMarcadas: string[] = [];
+  if (dados.opcoes.maquininha) flagsMarcadas.push("MAQUININHA");
+  if (dados.opcoes.troco) flagsMarcadas.push("TROCO");
+  if (dados.opcoes.receita) flagsMarcadas.push("RECOLHER RECEITA");
+  if (dados.opcoes.geladeira) flagsMarcadas.push("GELADEIRA / TERMOLÁBIL");
+
+  const blocoFlags = flagsMarcadas.length
+    ? flagsMarcadas.map((f) => `<span class="flag ativa">■ ${escaparHtml(f)}</span>`).join("")
+    : `<span class="flag">[ ] Maquininha</span><span class="flag">[ ] Troco</span><span class="flag">[ ] Recolher receita</span><span class="flag">[ ] Geladeira</span>`;
+
+  const obs = dados.opcoes.observacao.trim().slice(0, 160);
+  const linhasItens = dados.itens
+    .map((item) => {
+      const nota = item.nota?.trim() ? ` (${escaparHtml(item.nota.trim())})` : "";
+      const tag =
+        item.estado === "substituido"
+          ? `<div class="nota">[SUBSTITUÍDO${nota}]</div>`
+          : item.estado === "indisponivel"
+          ? `<div class="nota">[EM FALTA${nota}]</div>`
+          : "";
+      return `<li><span class="qtd">${item.quantidade}×</span> <span class="nome">${escaparHtml(item.nome)}</span>${tag}</li>`;
+    })
+    .join("");
+
+  return `<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <title>Etiqueta #${escaparHtml(dados.codigo)} · União Farma</title>
+  <style>
+    @page { size: 80mm auto; margin: 4mm; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0 auto;
+      padding: 6px 4px;
+      max-width: 74mm;
+      font-family: "Segoe UI", Arial, sans-serif;
+      color: #000;
+      background: #fff;
+      font-size: 12px;
+      line-height: 1.35;
+    }
+    .topo { border-bottom: 2px solid #000; padding-bottom: 6px; margin-bottom: 8px; }
+    .marca { font-size: 11px; font-weight: 800; letter-spacing: 0.04em; }
+    .unidade { font-size: 11px; margin-top: 2px; }
+    .destaque { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; margin: 8px 0; }
+    .codigo { font-size: 22px; font-weight: 900; letter-spacing: 0.02em; }
+    .modo { font-size: 11px; font-weight: 800; border: 1.5px solid #000; padding: 2px 6px; border-radius: 4px; }
+    .itens { list-style: none; padding: 6px 0; margin: 6px 0; border-top: 1px dashed #000; border-bottom: 1px dashed #000; }
+    .itens li { margin: 4px 0; }
+    .qtd { font-weight: 800; }
+    .nota { font-size: 10px; font-weight: 700; margin-left: 14px; }
+    .resumo { display: flex; justify-content: space-between; font-size: 13px; font-weight: 800; margin: 6px 0; }
+    .resp { font-size: 11px; margin-bottom: 6px; }
+    .flags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; padding-top: 6px; border-top: 1px solid #000; }
+    .flag { font-size: 10px; font-weight: 700; border: 1px solid #000; padding: 2px 5px; border-radius: 3px; }
+    .flag.ativa { background: #000; color: #fff; }
+    .obs { margin-top: 8px; padding: 5px; border: 1px solid #000; font-size: 11px; word-break: break-word; }
+    @media print { body { padding: 0; } }
+  </style>
+</head>
+<body>
+  <header class="topo">
+    <div class="marca">UNIÃO FARMA · SABARÁ</div>
+    <div class="unidade">${escaparHtml(nomeUnidade)} · ${escaparHtml(dataHora)}</div>
+  </header>
+  <section class="destaque">
+    <span class="codigo">#${escaparHtml(dados.codigo)}</span>
+    <span class="modo">${modoRotulo}</span>
+  </section>
+  <ul class="itens">${linhasItens}</ul>
+  <div class="resumo">
+    <span>TOTAL</span>
+    <span>${escaparHtml(formatarReais(dados.totalCentavos))}</span>
+  </div>
+  ${responsavel ? `<div class="resp">Separado por: <strong>${escaparHtml(responsavel)}</strong></div>` : ""}
+  <section class="flags">${blocoFlags}</section>
+  ${obs ? `<div class="obs"><strong>Obs.:</strong> ${escaparHtml(obs)}</div>` : ""}
+</body>
+</html>`;
+}

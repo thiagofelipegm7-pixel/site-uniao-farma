@@ -2,20 +2,21 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import PedidoEditor from "./PedidoEditor";
-import { WHATSAPP_SLA } from "../site-config";
+import { UNITS, WHATSAPP_SLA } from "../site-config";
+import { getUnitOpenStatus } from "../unit-hours";
 import "./pre-vendas.css";
 import "./pedido-editor.css";
 
-type Status = "nova" | "atendimento" | "concluida" | "cancelada";
+export type StatusPreVenda = "nova" | "atendimento" | "concluida" | "cancelada";
 type ItemPreVenda = { nome: string; quantidade: number; precoCentavos: number };
-type PreVenda = {
+export type PreVendaOperacional = {
   id: string;
   codigo: string;
   unidade: string;
   modo: "retirar" | "casa";
   itens: ItemPreVenda[];
   totalCentavos: number;
-  status: Status;
+  status: StatusPreVenda;
   criadoEm: string;
   atualizadoEm?: string;
   editadoEm?: string | null;
@@ -23,10 +24,18 @@ type PreVenda = {
   historico?: Array<{ em: string; por: string; antesCentavos: number; depoisCentavos: number; mudancas: string[] }>;
   edicao?: { bloqueio: string | null; aviso: string | null };
   linkResumo?: string | null;
+  linkRetiradaPronta?: string | null;
   temWhatsapp?: boolean;
+  logistica: {
+    etapa: "pendente" | "separando" | "aguardando_cliente" | "pronto" | "em_entrega" | "aguardando_retirada" | "entregue" | "retirado";
+    itens: Array<{ estado: "pendente" | "separado" | "indisponivel" | "substituido"; nota: string }>;
+    responsavel: string;
+    atualizadoEm: string | null;
+    historico: Array<{ etapa: string; em: string; por: string }>;
+  };
 };
 
-const STATUS: Record<Status, string> = {
+const STATUS: Record<StatusPreVenda, string> = {
   nova: "Nova",
   atendimento: "Em atendimento",
   concluida: "Venda concluída",
@@ -47,7 +56,7 @@ function rotuloEditado(editadoEm: string, agora = Date.now()): string {
 const dataHora = (texto: string) => new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Sao_Paulo" }).format(new Date(texto));
 
 export default function PreVendasPainel({ nivel = 1 }: { /** 1 = h1 (página própria); 2 = h2 (dentro de uma aba). */ nivel?: 1 | 2 } = {}) {
-  const [registros, setRegistros] = useState<PreVenda[]>([]);
+  const [registros, setRegistros] = useState<PreVendaOperacional[]>([]);
   const [faixa, setFaixa] = useState<7 | 30 | 90>(30);
   const [busca, setBusca] = useState("");
   const [carregando, setCarregando] = useState(true);
@@ -64,7 +73,7 @@ export default function PreVendasPainel({ nivel = 1 }: { /** 1 = h1 (página pr�
         window.location.assign(`/interno/entrar?next=${encodeURIComponent(window.location.pathname + window.location.search)}`);
         return;
       }
-      const dados = (await resposta.json()) as { ok?: boolean; erro?: string; preVendas?: PreVenda[] };
+      const dados = (await resposta.json()) as { ok?: boolean; erro?: string; preVendas?: PreVendaOperacional[] };
       if (!resposta.ok || !dados.ok) throw new Error(dados.erro || "Não foi possível carregar as pré-vendas.");
       setRegistros(Array.isArray(dados.preVendas) ? dados.preVendas : []);
       setAgora(Date.now());
@@ -99,7 +108,7 @@ export default function PreVendasPainel({ nivel = 1 }: { /** 1 = h1 (página pr�
   const estimativaAberta = abertas.reduce((soma, registro) => soma + registro.totalCentavos, 0);
   const unidadesAbertas = abertas.reduce((soma, registro) => soma + registro.itens.reduce((sub, item) => sub + item.quantidade, 0), 0);
 
-  async function alterarStatus(id: string, status: Status) {
+  async function alterarStatus(id: string, status: StatusPreVenda) {
     setSalvando(id);
     setAviso("");
     try {
@@ -160,6 +169,14 @@ export default function PreVendasPainel({ nivel = 1 }: { /** 1 = h1 (página pr�
                   <div><span className="pvenda-codigo">#{registro.codigo}</span><time dateTime={registro.criadoEm}>{dataHora(registro.criadoEm)}</time></div>
                   <span className={`pvenda-status pvenda-status-${registro.status}`}>{STATUS[registro.status]}</span>
                 </header>
+                {registro.status === "nova" ? (() => {
+                  const unidade = UNITS.find((u) => u.id === registro.unidade) ?? UNITS[0];
+                  const minutos = Math.max(0, Math.floor((agora - Date.parse(registro.criadoEm)) / 60_000));
+                  const foraDaMeta = minutos >= 5 && getUnitOpenStatus(unidade, new Date(agora)).isOpen;
+                  return <p className={`pvenda-tempo ${foraDaMeta ? "pvenda-tempo-atrasado" : ""}`} role={foraDaMeta ? "alert" : undefined}>
+                    Recebido há {minutos} min{foraDaMeta ? " · aguardando primeira resposta além da meta de 5 minutos" : ""}
+                  </p>;
+                })() : null}
                 <p className="pvenda-loja">{UNIDADE[registro.unidade] || registro.unidade} <span>·</span> {registro.modo === "casa" ? "Entrega" : "Retirada"}</p>
                 {editando === registro.id && registro.atualizadoEm ? (
                   <PedidoEditor
@@ -197,7 +214,7 @@ export default function PreVendasPainel({ nivel = 1 }: { /** 1 = h1 (página pr�
                 ) : null}
                 <footer className="pvenda-rodape">
                   <span>Estimativa <strong>{dinheiro(registro.totalCentavos)}</strong></span>
-                  <label><span className="pvendas-sr">Atualizar andamento</span><select value={registro.status} disabled={salvando === registro.id} onChange={(event) => void alterarStatus(registro.id, event.target.value as Status)}>{Object.entries(STATUS).map(([valor, rotulo]) => <option key={valor} value={valor}>{rotulo}</option>)}</select></label>
+                  <label><span className="pvendas-sr">Atualizar andamento</span><select value={registro.status} disabled={salvando === registro.id} onChange={(event) => void alterarStatus(registro.id, event.target.value as StatusPreVenda)}>{Object.entries(STATUS).map(([valor, rotulo]) => <option key={valor} value={valor}>{rotulo}</option>)}</select></label>
                 </footer>
                 {editando !== registro.id && (registro.status === "nova" || registro.status === "atendimento") ? (
                   <div className="pvenda-acoes">

@@ -16,7 +16,7 @@
 .pvendas-nota { background: #eff7f5; color: #42545d; }
 .pvendas-erro { background: #fff1f0; color: #9e2824; }
 .pvendas-aviso { background: #e8f6ef; color: #176748; }
-.pvendas-indicadores { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.875rem; margin-bottom: 1.5rem; }
+.pvendas-indicadores { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: 0.875rem; margin-bottom: 1.5rem; }
 .pvendas-indicadores article { display: grid; gap: 0.3rem; min-width: 0; padding: 1rem 1.125rem; border-radius: 16px; background: #ffffff; box-shadow: 0 5px 18px rgba(31, 58, 68, 0.08); }
 .pvendas-indicadores span { color: #52636e; font-size: 0.8125rem; font-weight: 700; }
 .pvendas-indicadores strong { font-size: clamp(1.35rem, 2vw, 1.8rem); font-weight: 850; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
