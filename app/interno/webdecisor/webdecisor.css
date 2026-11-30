@@ -53,3 +53,5 @@
 .wd-data { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
 .wd-data input { min-height: 46px; padding: 0 10px; border: 3px solid #111; border-radius: 12px; font: inherit; }
 .wd-chip:disabled { opacity: .5; cursor: not-allowed; }
+.wd-paginacao { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 12px; margin-top: 4px; }
+.wd-chip[disabled] { opacity: .5; cursor: not-allowed; }

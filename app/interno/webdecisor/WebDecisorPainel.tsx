@@ -1,28 +1,21 @@
 "use client";
 import "./webdecisor.css";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 
 type Linha = Record<string, unknown>;
-type Dados = {
-  geradoEm: string | null;
-  recebidoEm: string;
-  resumo: { clientes: number; clientesAtivos: number; vendas: number; valorVendas: number; sngpc: number; produtos: number; compras: number; fornecedores: number; vendedores: number };
-  clientes: Linha[];
-  vendas: Linha[];
-  sngpc: Linha[];
-  produtos: Linha[];
-  compras: Linha[];
-  fornecedores: Linha[];
-  vendedores: Linha[];
-  lojas?: Linha[];
+type Permissoes = { custo: boolean; dadosPessoais: boolean; funcionarios: boolean; sngpc: boolean; compras: boolean };
+type Totais = { vendas: number; devolucoes: number; valorLiquido: number; cmv?: number; margem?: number; quantidade?: number };
+type Resumo = { clientes: number; clientesAtivos: number; vendas: number; valorVendas: number; sngpc: number; produtos: number; compras: number; fornecedores: number; vendedores: number };
+type Resposta = {
   papel?: "admin" | "gerente" | "atendente";
   permissoes?: Permissoes;
+  recebidoEm: string;
+  resumo: Resumo;
   periodos?: Array<Totais & { id: string; nome: string; inicio: string }>;
   mensal?: Array<Totais & { mes: string; rotulo: string }>;
 };
-type Permissoes = { custo: boolean; dadosPessoais: boolean; funcionarios: boolean; sngpc: boolean; compras: boolean };
-type Totais = { vendas: number; devolucoes: number; valorLiquido: number; cmv: number; margem: number; quantidade: number };
+type Lista = { total: number; filtrado: number; pagina: number; paginas: number; tamanho: number; linhas: Linha[] };
 type Aba = "resumo" | "clientes" | "vendas" | "compras" | "produtos" | "fornecedores" | "vendedores" | "lojas" | "sngpc";
 type Coluna = { chave: string; nome: string; formata?: (v: unknown) => string; numero?: boolean };
 type Situacao = "todos" | "ativos" | "inativos";
@@ -33,7 +26,6 @@ const texto = (v: unknown) => (v === null || v === undefined || v === "" ? "—"
 const moeda = (v: unknown) => (typeof v === "number" ? REAIS.format(v) : "—");
 const data = (v: unknown) => (typeof v === "string" && v ? DATA(v) : "—");
 const ativo = (v: unknown) => (v === 1 || v === true ? "Ativo" : "Inativo");
-const ehAtivo = (l: Linha) => l.Ativo === 1 || l.Ativo === true;
 const numero = (v: unknown) => (typeof v === "number" ? v.toLocaleString("pt-BR") : "—");
 
 const ABAS: Array<{ id: Aba; nome: string; temSituacao?: boolean }> = [
@@ -91,50 +83,64 @@ const COLUNAS: Partial<Record<Aba, Coluna[]>> = {
   ],
 };
 
-const CHAVES_DAS_ABAS: Array<Exclude<Aba, "resumo" | "sngpc">> = ["clientes", "vendas", "compras", "produtos", "fornecedores", "vendedores", "lojas"];
+const SEM_LISTA: Aba[] = ["resumo", "sngpc"];
 
-/** Tabela com busca, filtro de situação, ordenação por coluna e cabeçalho fixo. */
-function Tabela({ aba, linhas, busca, situacao, rotulo }: { aba: Aba; linhas: Linha[]; busca: string; situacao: Situacao; rotulo: string }) {
+/** Busca a lista da seção no servidor (busca, filtro, ordenação e página). */
+function montarQuery(aba: Aba, opcoes: { q: string; situacao: Situacao; de: string; ate: string; ordem: string | null; sentido: "asc" | "desc"; pagina: number; tamanho: number }) {
+  const p = new URLSearchParams({ aba, pagina: String(opcoes.pagina), tamanho: String(opcoes.tamanho) });
+  if (opcoes.q.trim().length >= 2) p.set("q", opcoes.q.trim());
+  if (opcoes.situacao !== "todos") p.set("situacao", opcoes.situacao);
+  if (opcoes.de) p.set("de", opcoes.de);
+  if (opcoes.ate) p.set("ate", opcoes.ate);
+  if (opcoes.ordem) { p.set("ordem", opcoes.ordem); p.set("sentido", opcoes.sentido); }
+  return `/api/interno/webdecisor/lista?${p.toString()}`;
+}
+
+/** Tabela paginada, com busca, situação, datas, ordenação por coluna e exportação. Tudo acontece no servidor. */
+function Tabela({ aba, busca, situacao, rotulo, temSituacao }: { aba: Aba; busca: string; situacao: Situacao; rotulo: string; temSituacao: boolean }) {
   const colunas = COLUNAS[aba] ?? [];
-  const [ordem, setOrdem] = useState<{ chave: string; sentido: 1 | -1 } | null>(null);
-
   const temData = colunas.some((c) => c.chave === "Data");
   const [de, setDe] = useState("");
   const [ate, setAte] = useState("");
-  const filtradas = useMemo(() => {
-    const termo = busca.trim().toLowerCase();
-    let lista = linhas;
-    if (situacao !== "todos") lista = lista.filter((l) => (situacao === "ativos" ? ehAtivo(l) : !ehAtivo(l)));
-    if (temData && (de || ate)) {
-      lista = lista.filter((l) => {
-        const dia = typeof l.Data === "string" ? l.Data.slice(0, 10) : "";
-        return (!de || dia >= de) && (!ate || dia <= ate);
-      });
-    }
-    if (termo.length >= 2) {
-      lista = lista.filter((l) => Object.values(l).some((v) => v !== null && v !== undefined && String(v).toLowerCase().includes(termo)));
-    }
-    if (ordem) {
-      lista = [...lista].sort((a, b) => {
-        const va = a[ordem.chave]; const vb = b[ordem.chave];
-        if (va === vb) return 0;
-        if (va === null || va === undefined) return 1;
-        if (vb === null || vb === undefined) return -1;
-        if (typeof va === "number" && typeof vb === "number") return (va - vb) * ordem.sentido;
-        return String(va).localeCompare(String(vb), "pt-BR", { numeric: true }) * ordem.sentido;
-      });
-    }
-    return lista;
-  }, [linhas, busca, situacao, ordem, de, ate, temData]);
+  const [ordem, setOrdem] = useState<{ chave: string; sentido: "asc" | "desc" } | null>(null);
+  const [pagina, setPagina] = useState(1);
+  const [lista, setLista] = useState<Lista | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
+  const [carregando, setCarregando] = useState(false);
 
-  const exportarCsv = () => {
-    const cabecalho = colunas.map((c) => c.nome);
-    const linhasCsv = filtradas.map((l) => colunas.map((c) => {
+  // Volta para a página 1 quando a busca ou o filtro mudam.
+  useEffect(() => { setPagina(1); }, [busca, situacao, de, ate, ordem, aba]);
+
+  useEffect(() => {
+    const controle = new AbortController();
+    setCarregando(true);
+    setErro(null);
+    fetch(montarQuery(aba, { q: busca, situacao: temSituacao ? situacao : "todos", de, ate, ordem: ordem?.chave ?? null, sentido: ordem?.sentido ?? "asc", pagina, tamanho: 50 }), { cache: "no-store", signal: controle.signal })
+      .then(async (r) => {
+        const corpo = await r.json();
+        if (!r.ok) throw new Error(corpo.error || `Erro ${r.status}`);
+        return corpo as Lista;
+      })
+      .then((l) => { setLista(l); setCarregando(false); })
+      .catch((e: Error) => { if (e.name !== "AbortError") { setErro(e.message); setCarregando(false); } });
+    return () => controle.abort();
+  }, [aba, busca, situacao, temSituacao, de, ate, ordem, pagina]);
+
+  const alternarOrdem = (chave: string) => {
+    setOrdem((atual) => (atual?.chave === chave ? (atual.sentido === "asc" ? { chave, sentido: "desc" } : null) : { chave, sentido: "asc" }));
+  };
+
+  const exportarCsv = async () => {
+    const p = new URLSearchParams(montarQuery(aba, { q: busca, situacao: temSituacao ? situacao : "todos", de, ate, ordem: ordem?.chave ?? null, sentido: ordem?.sentido ?? "asc", pagina: 1, tamanho: 5000 }).split("?")[1]);
+    const r = await fetch(`/api/interno/webdecisor/lista?${p.toString()}`, { cache: "no-store" });
+    const corpo = (await r.json()) as Lista;
+    const cabecalho = colunas.map((c) => c.nome).join(";");
+    const linhasCsv = corpo.linhas.map((l) => colunas.map((c) => {
       const valor = c.formata ? c.formata(l[c.chave]) : texto(l[c.chave]);
       return `"${String(valor).replace(/"/g, '""')}"`;
     }).join(";"));
     // Separador ";" e BOM para o Excel abrir com acentos certos no Brasil.
-    const conteudo = "﻿" + [cabecalho.join(";"), ...linhasCsv].join("\r\n");
+    const conteudo = "﻿" + [cabecalho, ...linhasCsv].join("\r\n");
     const url = URL.createObjectURL(new Blob([conteudo], { type: "text/csv;charset=utf-8" }));
     const a = document.createElement("a");
     a.href = url;
@@ -145,19 +151,18 @@ function Tabela({ aba, linhas, busca, situacao, rotulo }: { aba: Aba; linhas: Li
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
-  const mostradas = filtradas.slice(0, 200);
-  const alternarOrdem = (chave: string) => {
-    setOrdem((atual) => (atual?.chave === chave ? (atual.sentido === 1 ? { chave, sentido: -1 } : null) : { chave, sentido: 1 }));
-  };
-
   return (
     <section aria-label={rotulo} className="wd-secao">
       <div className="wd-resumo-linha">
-        <p className="wd-meta">
-          <strong>{filtradas.length.toLocaleString("pt-BR")}</strong> de {linhas.length.toLocaleString("pt-BR")} registros
-          {filtradas.length > 200 ? " · mostrando os 200 primeiros" : ""}
+        <p className="wd-meta" aria-live="polite">
+          {erro ? null : lista ? (
+            <>
+              <strong>{lista.filtrado.toLocaleString("pt-BR")}</strong> de {lista.total.toLocaleString("pt-BR")} registros
+              {lista.paginas > 1 ? ` · página ${lista.pagina} de ${lista.paginas}` : ""}
+            </>
+          ) : "Carregando…"}
         </p>
-        <button type="button" className="wd-chip" onClick={exportarCsv} disabled={filtradas.length === 0}>Exportar para planilha (CSV)</button>
+        <button type="button" className="wd-chip" onClick={exportarCsv} disabled={!lista || lista.filtrado === 0}>Exportar para planilha (CSV)</button>
       </div>
       {temData && (
         <div className="wd-periodo-botoes" role="group" aria-label="Filtrar por data">
@@ -166,19 +171,21 @@ function Tabela({ aba, linhas, busca, situacao, rotulo }: { aba: Aba; linhas: Li
           {(de || ate) && <button type="button" className="wd-limpar" onClick={() => { setDe(""); setAte(""); }}>Limpar datas</button>}
         </div>
       )}
-      {filtradas.length === 0 ? (
+      {erro && <p className="wd-erro" role="alert">{erro}</p>}
+      {!erro && lista && lista.filtrado === 0 && (
         <p className="wd-vazio" role="status">Nenhum registro encontrado com esses filtros.</p>
-      ) : (
-        <div className="wd-tabela-wrap">
+      )}
+      {lista && lista.filtrado > 0 && (
+        <div className="wd-tabela-wrap" aria-busy={carregando}>
           <table className="wd-tabela">
             <thead>
               <tr>
                 {colunas.map((c) => {
                   const ativa = ordem?.chave === c.chave;
                   return (
-                    <th key={c.chave} scope="col" className={c.numero ? "wd-num" : undefined} aria-sort={ativa ? (ordem!.sentido === 1 ? "ascending" : "descending") : "none"}>
+                    <th key={c.chave} scope="col" className={c.numero ? "wd-num" : undefined} aria-sort={ativa ? (ordem!.sentido === "asc" ? "ascending" : "descending") : "none"}>
                       <button type="button" className="wd-ordenar" onClick={() => alternarOrdem(c.chave)}>
-                        {c.nome}<span aria-hidden="true">{ativa ? (ordem!.sentido === 1 ? " ▲" : " ▼") : ""}</span>
+                        {c.nome}<span aria-hidden="true">{ativa ? (ordem!.sentido === "asc" ? " ▲" : " ▼") : ""}</span>
                       </button>
                     </th>
                   );
@@ -186,7 +193,7 @@ function Tabela({ aba, linhas, busca, situacao, rotulo }: { aba: Aba; linhas: Li
               </tr>
             </thead>
             <tbody>
-              {mostradas.map((l, i) => (
+              {lista.linhas.map((l, i) => (
                 <tr key={`${String(l[colunas[0].chave])}-${i}`}>
                   {colunas.map((c) => (
                     <td key={c.chave} className={c.numero ? "wd-num" : undefined}>{c.formata ? c.formata(l[c.chave]) : texto(l[c.chave])}</td>
@@ -197,12 +204,19 @@ function Tabela({ aba, linhas, busca, situacao, rotulo }: { aba: Aba; linhas: Li
           </table>
         </div>
       )}
+      {lista && lista.paginas > 1 && (
+        <nav className="wd-paginacao" aria-label="Páginas">
+          <button type="button" className="wd-chip" onClick={() => setPagina((p) => Math.max(1, p - 1))} disabled={pagina <= 1}>← Anterior</button>
+          <span className="wd-meta">Página {pagina} de {lista.paginas}</span>
+          <button type="button" className="wd-chip" onClick={() => setPagina((p) => Math.min(lista.paginas, p + 1))} disabled={pagina >= lista.paginas}>Próxima →</button>
+        </nav>
+      )}
     </section>
   );
 }
 
 export default function WebDecisorPainel() {
-  const [dados, setDados] = useState<Dados | null>(null);
+  const [dados, setDados] = useState<Resposta | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [aba, setAba] = useState<Aba>("resumo");
   const [busca, setBusca] = useState("");
@@ -215,34 +229,18 @@ export default function WebDecisorPainel() {
       .then(async (r) => {
         const corpo = await r.json();
         if (!r.ok) throw new Error(corpo.error || `Erro ${r.status}`);
-        return corpo as Dados;
+        return corpo as Resposta;
       })
       .then((d) => { if (ativo) setDados(d); })
       .catch((e: Error) => { if (ativo) setErro(e.message); });
     return () => { ativo = false; };
   }, []);
 
-  // Contagem de resultados da busca em cada seção, para mostrar onde a palavra aparece.
-  const porSecao = useMemo(() => {
-    if (!dados) return {} as Record<string, number>;
-    const termo = busca.trim().toLowerCase();
-    if (termo.length < 2) return {} as Record<string, number>;
-    const contar = (lista: Linha[] = []) => lista.filter((l) => Object.values(l).some((v) => v !== null && v !== undefined && String(v).toLowerCase().includes(termo))).length;
-    return {
-      clientes: contar(dados.clientes), vendas: contar(dados.vendas), compras: contar(dados.compras),
-      produtos: contar(dados.produtos), fornecedores: contar(dados.fornecedores), vendedores: contar(dados.vendedores), lojas: contar(dados.lojas),
-    } as Record<string, number>;
-  }, [dados, busca]);
-
   if (erro) return <main className="wd-painel"><h1>WebDecisor</h1><p role="alert" className="wd-erro">{erro}</p></main>;
   if (!dados) return <main className="wd-painel"><h1>WebDecisor</h1><p role="status">Carregando…</p></main>;
 
   const r = dados.resumo;
-  const linhasDaAba = (id: Exclude<Aba, "resumo" | "sngpc">): Linha[] => {
-    if (id === "lojas") return dados.lojas ?? [];
-    return dados[id] ?? [];
-  };
-  const temBusca = busca.trim().length >= 2;
+  const abaAtual = ABAS.find((a) => a.id === aba);
 
   return (
     <main className="wd-painel">
@@ -261,23 +259,13 @@ export default function WebDecisorPainel() {
       </header>
 
       <div className="wd-busca-global" role="search">
-        <label htmlFor="wd-busca-geral">Buscar em tudo</label>
+        <label htmlFor="wd-busca-geral">Buscar nesta seção</label>
         <div className="wd-busca-campo">
           <input id="wd-busca-geral" type="search" value={busca} onChange={(e) => setBusca(e.target.value)}
             placeholder="Nome, código, cidade, telefone, CNPJ, código de barras…" autoComplete="off" />
           {busca && <button type="button" className="wd-limpar" onClick={() => setBusca("")} aria-label="Limpar busca">Limpar</button>}
         </div>
-        {temBusca && (
-          <ul className="wd-resultados-chips" aria-label="Onde a busca aparece">
-            {CHAVES_DAS_ABAS.map((id) => (
-              <li key={id}>
-                <button type="button" className="wd-chip" onClick={() => setAba(id)} aria-pressed={aba === id}>
-                  {ABAS.find((a) => a.id === id)?.nome}: <strong>{porSecao[id] ?? 0}</strong>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
+        <p className="wd-meta">Acentos e maiúsculas não importam. Digite pelo menos 2 caracteres.</p>
       </div>
 
       <nav className="wd-abas" aria-label="Seções do WebDecisor">
@@ -286,7 +274,7 @@ export default function WebDecisorPainel() {
         ))}
       </nav>
 
-      {ABAS.find((a) => a.id === aba)?.temSituacao && (
+      {abaAtual?.temSituacao && (
         <div className="wd-situacao" role="group" aria-label="Filtrar por situação">
           {(["todos", "ativos", "inativos"] as Situacao[]).map((s) => (
             <button key={s} type="button" className="wd-chip" aria-pressed={situacao === s} onClick={() => setSituacao(s)}>
@@ -297,16 +285,18 @@ export default function WebDecisorPainel() {
       )}
 
       {aba === "resumo" && (
-        <section className="wd-cards" aria-label="Resumo">
-          <div className="wd-card"><span>Clientes (ativos / total)</span><strong>{r.clientesAtivos} / {r.clientes}</strong></div>
-          <div className="wd-card"><span>Vendas (12 meses)</span><strong>{numero(r.vendas)}</strong></div>
-          <div className="wd-card"><span>Valor líquido vendido</span><strong>{REAIS.format(r.valorVendas)}</strong></div>
-          <div className="wd-card"><span>Compras (12 meses)</span><strong>{numero(r.compras)}</strong></div>
-          <div className="wd-card"><span>Produtos</span><strong>{numero(r.produtos)}</strong></div>
-          <div className="wd-card"><span>Fornecedores</span><strong>{r.fornecedores}</strong></div>
-          <div className="wd-card"><span>Vendedores</span><strong>{r.vendedores}</strong></div>
-          <div className="wd-card"><span>Prescrições SNGPC</span><strong>{r.sngpc}</strong></div>
-        </section>
+        <>
+          <section className="wd-cards" aria-label="Resumo">
+            <div className="wd-card"><span>Clientes (ativos / total)</span><strong>{r.clientesAtivos} / {r.clientes}</strong></div>
+            <div className="wd-card"><span>Vendas (12 meses)</span><strong>{numero(r.vendas)}</strong></div>
+            <div className="wd-card"><span>Valor líquido vendido</span><strong>{REAIS.format(r.valorVendas)}</strong></div>
+            <div className="wd-card"><span>Compras (12 meses)</span><strong>{numero(r.compras)}</strong></div>
+            <div className="wd-card"><span>Produtos</span><strong>{numero(r.produtos)}</strong></div>
+            <div className="wd-card"><span>Fornecedores</span><strong>{r.fornecedores}</strong></div>
+            <div className="wd-card"><span>Vendedores</span><strong>{r.vendedores}</strong></div>
+            <div className="wd-card"><span>Prescrições SNGPC</span><strong>{r.sngpc}</strong></div>
+          </section>
+        </>
       )}
 
       {aba === "vendas" && (dados.periodos?.length ?? 0) > 0 && (
@@ -325,9 +315,9 @@ export default function WebDecisorPainel() {
                   <div className="wd-card"><span>Vendas</span><strong>{numero(p.vendas)}</strong></div>
                   <div className="wd-card"><span>Devoluções</span><strong>{numero(p.devolucoes)}</strong></div>
                   <div className="wd-card"><span>Valor líquido</span><strong>{REAIS.format(p.valorLiquido)}</strong></div>
-                  <div className="wd-card"><span>CMV (custo)</span><strong>{REAIS.format(p.cmv)}</strong></div>
-                  <div className="wd-card"><span>Margem bruta</span><strong>{REAIS.format(p.margem)}</strong></div>
-                  <div className="wd-card"><span>Margem %</span><strong>{p.valorLiquido ? `${((p.margem / p.valorLiquido) * 100).toFixed(1).replace(".", ",")}%` : "—"}</strong></div>
+                  {dados.permissoes?.custo && <div className="wd-card"><span>CMV (custo)</span><strong>{REAIS.format(p.cmv ?? 0)}</strong></div>}
+                  {dados.permissoes?.custo && <div className="wd-card"><span>Margem bruta</span><strong>{REAIS.format(p.margem ?? 0)}</strong></div>}
+                  {dados.permissoes?.custo && <div className="wd-card"><span>Margem %</span><strong>{p.valorLiquido ? `${(((p.margem ?? 0) / p.valorLiquido) * 100).toFixed(1).replace(".", ",")}%` : "—"}</strong></div>}
                 </div>
               </>
             );
@@ -339,13 +329,13 @@ export default function WebDecisorPainel() {
                 <table className="wd-tabela">
                   <thead><tr>
                     <th scope="col">Mês</th><th scope="col" className="wd-num">Vendas</th><th scope="col" className="wd-num">Devoluções</th>
-                    <th scope="col" className="wd-num">Valor líquido</th><th scope="col" className="wd-num">Margem</th><th scope="col">Evolução</th>
+                    <th scope="col" className="wd-num">Valor líquido</th>{dados.permissoes?.custo && <th scope="col" className="wd-num">Margem</th>}<th scope="col">Evolução</th>
                   </tr></thead>
                   <tbody>
                     {(dados.mensal ?? []).map((m) => (
                       <tr key={m.mes}>
                         <td>{m.rotulo}</td><td className="wd-num">{numero(m.vendas)}</td><td className="wd-num">{numero(m.devolucoes)}</td>
-                        <td className="wd-num">{REAIS.format(m.valorLiquido)}</td><td className="wd-num">{REAIS.format(m.margem)}</td>
+                        <td className="wd-num">{REAIS.format(m.valorLiquido)}</td>{dados.permissoes?.custo && <td className="wd-num">{REAIS.format(m.margem ?? 0)}</td>}
                         <td><span className="wd-barra" aria-hidden="true"><i style={{ width: `${Math.round((Math.abs(m.valorLiquido) / maximo) * 100)}%` }} /></span></td>
                       </tr>
                     ))}
@@ -357,15 +347,14 @@ export default function WebDecisorPainel() {
         </section>
       )}
 
-      {CHAVES_DAS_ABAS.includes(aba as Exclude<Aba, "resumo" | "sngpc">) && (
-        <Tabela aba={aba} linhas={linhasDaAba(aba as Exclude<Aba, "resumo" | "sngpc">)} busca={busca} situacao={situacao}
-          rotulo={ABAS.find((a) => a.id === aba)?.nome ?? ""} />
+      {!SEM_LISTA.includes(aba) && (
+        <Tabela aba={aba} busca={busca} situacao={situacao} temSituacao={!!abaAtual?.temSituacao} rotulo={abaAtual?.nome ?? ""} />
       )}
 
       {aba === "sngpc" && (
         <section aria-label="SNGPC" className="wd-secao">
           <p className="wd-vazio">
-            {dados.sngpc.length === 0 ? "Nenhuma prescrição de controlado registrada nesse envio." : `${dados.sngpc.length} prescrições registradas.`}
+            {r.sngpc === 0 ? "Nenhuma prescrição de controlado registrada nesse envio." : `${r.sngpc} prescrições registradas.`}
           </p>
         </section>
       )}

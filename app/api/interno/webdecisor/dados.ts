@@ -1,0 +1,103 @@
+import { env } from "cloudflare:workers";
+import type { PapelStaff } from "../../../staff-auth";
+
+/**
+ * Leitura e regras do WebDecisor compartilhadas pelas rotas internas.
+ * O corte por papel acontece no servidor: o navegador nunca recebe o que o papel não pode ver.
+ */
+
+export const WORKER = (process.env.WEBDECISOR_WORKER_URL || "https://dmaster-catalogo.thiagofelipegm7.workers.dev").replace(/\/$/, "");
+const CACHE_MS = 5 * 60 * 1000;
+
+export type Linha = Record<string, unknown>;
+export type Pacote = {
+  loja: string;
+  geradoEm: string | null;
+  recebidoEm: string;
+  clientes: Linha[];
+  vendas: Linha[];
+  sngpc: Linha[];
+  produtos?: Linha[];
+  compras?: Linha[];
+  fornecedores?: Linha[];
+  vendedores?: Linha[];
+  lojas?: Linha[];
+  codigos?: Linha[];
+};
+
+const globalCache = globalThis as unknown as { __ufWdInterno?: { savedAt: number; pacote: Pacote } };
+
+/** Mesmo padrão das rotas internas do catálogo: binding do Worker ou variável de ambiente. */
+export function segredo(nome: string): string {
+  try {
+    const v = (env as unknown as Record<string, string | undefined>)[nome];
+    if (v) return v.trim();
+  } catch {
+    // sem binding
+  }
+  return process.env[nome]?.trim() || "";
+}
+
+export async function lerPacote(): Promise<{ pacote: Pacote } | { erro: string; status: number }> {
+  const cache = globalCache.__ufWdInterno;
+  if (cache && Date.now() - cache.savedAt < CACHE_MS) return { pacote: cache.pacote };
+
+  const token = segredo("CATALOGO_READ_TOKEN");
+  if (!token) return { erro: "CATALOGO_READ_TOKEN não configurado no site", status: 503 };
+
+  try {
+    const resposta = await fetch(`${WORKER}/webdecisor/interno?loja=itacolomi`, {
+      headers: { Authorization: `Bearer ${token}` },
+      cache: "no-store",
+    });
+    if (resposta.status === 404) return { erro: "Ainda não chegou nenhum envio do PC da loja", status: 404 };
+    if (!resposta.ok) return { erro: `Worker respondeu ${resposta.status}`, status: 502 };
+    const pacote = (await resposta.json()) as Pacote;
+    globalCache.__ufWdInterno = { savedAt: Date.now(), pacote };
+    return { pacote };
+  } catch {
+    return { erro: "Não foi possível falar com o Worker agora", status: 502 };
+  }
+}
+
+/** Quem pode ver o quê. Admin vê tudo. Gerente não vê custo, CPF, funcionários nem SNGPC. Atendente vê o necessário para atender. */
+export function permissoes(papel: PapelStaff) {
+  return {
+    custo: papel === "admin",
+    dadosPessoais: papel === "admin",
+    funcionarios: papel === "admin",
+    sngpc: papel === "admin",
+    compras: papel !== "atendente",
+  };
+}
+
+/** Remove de cada linha os campos que o papel não pode ver. */
+export function semCampos(linhas: Linha[], campos: string[]): Linha[] {
+  if (campos.length === 0) return linhas;
+  return linhas.map((l) => {
+    const copia = { ...l };
+    for (const c of campos) delete copia[c];
+    return copia;
+  });
+}
+
+/** Produtos com todos os códigos de barras (sem principal). Reposição e margem usam o ProdutoID. */
+export function produtosComCodigos(pacote: Pacote): Linha[] {
+  const porProduto = new Map<string, string[]>();
+  for (const c of pacote.codigos ?? []) {
+    const id = String(c.ProdutoID);
+    porProduto.set(id, [...(porProduto.get(id) ?? []), String(c.Identificador)]);
+  }
+  return (pacote.produtos ?? []).map((p) => ({ ...p, Codigos: (porProduto.get(String(p.ProdutoID)) ?? []).join(", ") || null }));
+}
+
+/** Clientes com o consumidor final (código 0) como cliente padrão. */
+export function clientesComPadrao(pacote: Pacote): Linha[] {
+  const consumidorFinal = { ClienteID: 0, Nome: "Consumidor final", CPFMascarado: null, Cidade: null, Estado: null, Telefone: null, Email: null, Ativo: 1 };
+  return pacote.clientes.some((c) => Number(c.ClienteID) === 0) ? pacote.clientes : [consumidorFinal, ...pacote.clientes];
+}
+
+/** Texto para busca: sem acento e em minúsculas, para "joao" encontrar "João". */
+export function normalizar(v: unknown): string {
+  return String(v ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+}
