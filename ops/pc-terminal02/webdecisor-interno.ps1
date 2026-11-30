@@ -90,6 +90,40 @@ try {
         $vendedores = Consulta $conn "SELECT VendedorID, Nome, '***' + RIGHT(REPLACE(REPLACE(REPLACE(ISNULL(Cpf,''),'.',''),'-',''),' ',''), 2) AS CPFMascarado, Email, Ativo FROM dbo.View_WebDecisor_Vendedor"
     } finally { $conn.Dispose() }
 
+    # PgFarma: so os campos extras. Ligacao por codigo: ProdutoID=CodigoProduto, MovimentoID=CodigoVenda, ClienteID=CodigoCliente.
+    # CPF/CNPJ da PgFarma NAO e lido. Senha: PGFARMA_SENHA (teste) ou pgfarma.sec (DPAPI, producao).
+    $senhaPg = $env:PGFARMA_SENHA
+    if (-not $senhaPg) { $senhaPg = Get-PlainFromDpapi (Join-Path $Dir 'pgfarma.sec') }
+    $csPg = "Server=$Servidor;Database=MCDados;User ID=user_PgFarma;Password=$senhaPg;Connect Timeout=15;Encrypt=False;TrustServerCertificate=True"
+    $senhaPg = $null
+    $connPg = New-Object System.Data.SqlClient.SqlConnection $csPg
+    $connPg.Open()
+    try {
+        $prodPg = Consulta $connPg "SELECT p.CodigoProduto, p.NomeLaboratorio, p.PrincipioAtivo, p.NomeCategoria, e.QtdEstoqueMinimo FROM dbo.View_PgFarma_Produtos p LEFT JOIN (SELECT CodigoProduto, MAX(QtdEstoqueMinimo) AS QtdEstoqueMinimo FROM dbo.View_PgFarma_Estoque GROUP BY CodigoProduto) e ON e.CodigoProduto = p.CodigoProduto"
+        $vendasPg = Consulta $connPg "SELECT CodigoVenda, VlrCMV, FormaPagamento, CodigoCaixa, NomeEntregador, NomePbm FROM dbo.View_PgFarma_Vendas WHERE DataVenda >= DATEADD(month, -$MesesVendas, GETDATE())"
+        $clientesPg = Consulta $connPg "SELECT CodigoCliente, DataNascimento, Sexo, Endereco, Numero, Bairro, Cidade, Estado, Cep FROM dbo.View_PgFarma_Clientes"
+        $lojas = Consulta $connPg "SELECT CodigoLoja, NomeLoja, RazaoSocial, CNPJ, Endereco, Numero, Bairro, Cidade, Estado, Cep FROM dbo.View_PgFarma_Empresa"
+    } finally { $connPg.Dispose() }
+
+    $mapaProd = @{}; foreach ($p in $prodPg) { $mapaProd[[string]$p['CodigoProduto']] = $p }
+    foreach ($p in $produtos) {
+        $x = $mapaProd[[string]$p['ProdutoID']]
+        if ($x) { $p['Laboratorio'] = $x['NomeLaboratorio']; $p['PrincipioAtivo'] = $x['PrincipioAtivo']; $p['Categoria'] = $x['NomeCategoria']; $p['EstoqueMinimo'] = $x['QtdEstoqueMinimo'] }
+    }
+    $mapaVenda = @{}; foreach ($v in $vendasPg) { $mapaVenda[[string]$v['CodigoVenda']] = $v }
+    foreach ($v in $vendas) {
+        $x = $mapaVenda[[string]$v['MovimentoID']]
+        if ($x) { $v['CMV'] = $x['VlrCMV']; $v['FormaPagamento'] = $x['FormaPagamento']; $v['Caixa'] = $x['CodigoCaixa']; $v['Entregador'] = $x['NomeEntregador']; $v['Convenio'] = $x['NomePbm'] }
+    }
+    $mapaCli = @{}; foreach ($c in $clientesPg) { $mapaCli[[string]$c['CodigoCliente']] = $c }
+    foreach ($c in $clientes) {
+        $x = $mapaCli[[string]$c['ClienteID']]
+        if ($x) {
+            $c['DataNascimento'] = $x['DataNascimento']; $c['Sexo'] = $x['Sexo']
+            $c['Endereco'] = (@($x['Endereco'], $x['Numero'], $x['Bairro'], $x['Cidade'], $x['Estado']) | Where-Object { $_ }) -join ', '
+        }
+    }
+
     $pacote = [ordered]@{
         loja = $Loja
         geradoEm = (Get-Date).ToString('s')
@@ -100,6 +134,7 @@ try {
         compras = $compras
         fornecedores = $fornecedores
         vendedores = $vendedores
+        lojas = $lojas
     }
     $resumo = "clientes=$($clientes.Count) vendas=$($vendas.Count) sngpc=$($sngpc.Count) produtos=$($produtos.Count) compras=$($compras.Count) fornecedores=$($fornecedores.Count) vendedores=$($vendedores.Count)"
     "Lido: $resumo"

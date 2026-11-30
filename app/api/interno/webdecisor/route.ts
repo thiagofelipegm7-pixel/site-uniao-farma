@@ -21,6 +21,7 @@ type Pacote = {
   compras?: Array<Record<string, unknown>>;
   fornecedores?: Array<Record<string, unknown>>;
   vendedores?: Array<Record<string, unknown>>;
+  lojas?: Array<Record<string, unknown>>;
 };
 
 const globalCache = globalThis as unknown as { __ufWdInterno?: { savedAt: number; pacote: Pacote } };
@@ -85,5 +86,6 @@ export async function GET() {
     compras: (pacote.compras ?? []).slice(-500).reverse(),
     fornecedores: pacote.fornecedores ?? [],
     vendedores: pacote.vendedores ?? [],
+    lojas: pacote.lojas ?? [],
   });
 }
