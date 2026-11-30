@@ -74,6 +74,7 @@ function lerParadas(raw: string): ParadaLote[] {
       .filter((p): p is ParadaLote => Boolean(p && typeof p.endereco === "string"))
       .slice(0, 15)
       .map((p) => ({
+        ...(typeof p.preVendaId === "string" && ID_VALIDO.test(p.preVendaId) ? { preVendaId: p.preVendaId } : {}),
         codigo: texto(p.codigo, 16),
         cliente: texto(p.cliente, 60),
         endereco: texto(p.endereco, 180),
@@ -101,6 +102,33 @@ function lotePublico(l: LinhaLote): LoteMotoboy {
     acertado: Boolean(l.acertado),
     observacaoAcerto: l.observacao_acerto ?? "",
   };
+}
+
+async function avancarLogisticaPreVenda(
+  db: Banco,
+  preVendaId: string,
+  deEtapa: string,
+  paraEtapa: string,
+  por: string,
+  agora: string,
+) {
+  try {
+    const row = await db
+      .prepare("SELECT etapa, historico_json FROM pedido_logistica WHERE pre_venda_id = ?")
+      .bind(preVendaId)
+      .first<{ etapa: string; historico_json: string }>();
+    if (!row || row.etapa !== deEtapa) return;
+    let historico: Array<{ etapa: string; em: string; por: string }> = [];
+    try {
+      const parsed: unknown = JSON.parse(row.historico_json ?? "[]");
+      if (Array.isArray(parsed)) historico = parsed;
+    } catch { /* ignora histórico inválido */ }
+    historico.push({ etapa: paraEtapa, em: agora, por: por.slice(0, 40) });
+    await db
+      .prepare("UPDATE pedido_logistica SET etapa = ?, atualizado_em = ?, historico_json = ? WHERE pre_venda_id = ? AND etapa = ?")
+      .bind(paraEtapa, agora, JSON.stringify(historico.slice(-30)), preVendaId, deEtapa)
+      .run();
+  } catch { /* não bloqueia o lote se pedido_logistica não existir */ }
 }
 
 async function listarTudo(db: Banco) {
@@ -174,7 +202,9 @@ export async function POST(request: Request) {
       if (endereco.length < 4 || !forma || !FORMAS.has(forma) || !Number.isInteger(valor) || valor < 0 || !Number.isInteger(troco) || troco < 0) {
         return falha("parada_invalida", "Confira endereço, forma de cobrança e valores das paradas.", 400);
       }
+      const preVendaId = typeof p?.preVendaId === "string" && ID_VALIDO.test(p.preVendaId) ? p.preVendaId : undefined;
       paradas.push({
+        ...(preVendaId ? { preVendaId } : {}),
         codigo: texto(p?.codigo, 16),
         cliente: texto(p?.cliente, 60),
         endereco,
@@ -193,6 +223,11 @@ export async function POST(request: Request) {
       )
       .bind(id, motoboy.id, motoboy.nome, bairroGrupo, agora, JSON.stringify(paradas))
       .run();
+    for (const parada of paradas) {
+      if (parada.preVendaId) {
+        await avancarLogisticaPreVenda(db, parada.preVendaId, "pronto", "em_entrega", `Lote ${motoboy.nome}`, agora);
+      }
+    }
     return json({ ok: true, ...(await listarTudo(db)) }, 201);
   }
 
@@ -206,8 +241,12 @@ export async function POST(request: Request) {
     const indice = Number(corpo.indice);
     const paradas = lerParadas(lote.paradas_json);
     if (!Number.isInteger(indice) || indice < 0 || indice >= paradas.length) return falha("parada_invalida", "Parada inválida.", 400);
-    paradas[indice] = { ...paradas[indice], entregue: Boolean(corpo.entregue) };
+    const entregue = Boolean(corpo.entregue);
+    paradas[indice] = { ...paradas[indice], entregue };
     await db.prepare("UPDATE motoboy_lote SET paradas_json = ? WHERE id = ?").bind(JSON.stringify(paradas), loteId).run();
+    if (entregue && paradas[indice].preVendaId) {
+      await avancarLogisticaPreVenda(db, paradas[indice].preVendaId, "em_entrega", "entregue", `Lote ${lote.motoboy_nome}`, agora);
+    }
     return json({ ok: true, ...(await listarTudo(db)) });
   }
 

@@ -4,12 +4,22 @@ import { useCallback, useEffect, useState } from "react";
 import {
   agruparParadasPorBairro,
   linkWhatsappMotoboy,
+  paradaDePreVendaPronta,
   resumoAcertoLote,
   type FormaCobranca,
   type LoteMotoboy,
   type Motoboy,
   type ParadaLote,
 } from "../motoboy-proprio";
+
+type PedidoProntoSeparacao = {
+  id: string;
+  codigo: string;
+  modo: "retirar" | "casa";
+  status: string;
+  totalCentavos: number;
+  logistica?: { etapa?: string };
+};
 
 const reais = (centavos: number) =>
   (centavos / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -26,6 +36,7 @@ const parseReaisCentavos = (valor: string): number => {
 };
 
 type ParadaRascunho = {
+  preVendaId?: string;
   codigo: string;
   cliente: string;
   endereco: string;
@@ -63,6 +74,7 @@ async function chamarApi(corpo?: Record<string, unknown>) {
 export default function PainelMotoboyProprio() {
   const [motoboys, setMotoboys] = useState<Motoboy[]>([]);
   const [lotes, setLotes] = useState<LoteMotoboy[]>([]);
+  const [prontos, setProntos] = useState<PedidoProntoSeparacao[]>([]);
   const [carregando, setCarregando] = useState(true);
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState("");
@@ -81,11 +93,20 @@ export default function PainelMotoboyProprio() {
 
   const carregar = useCallback(async () => {
     try {
-      const dados = await chamarApi();
+      const [dados, pvResp] = await Promise.all([
+        chamarApi(),
+        fetch("/api/interno/pre-vendas", { cache: "no-store" })
+          .then((r) => (r.ok ? (r.json() as Promise<{ ok?: boolean; preVendas?: PedidoProntoSeparacao[] }>) : null))
+          .catch(() => null),
+      ]);
       const lista = dados.motoboys ?? [];
       setMotoboys(lista);
       setLotes(dados.lotes ?? []);
       setMotoboyId((atual) => atual || lista.find((m) => m.ativo)?.id || "");
+      const filaProntos = (pvResp?.preVendas ?? []).filter(
+        (p) => p.modo === "casa" && p.status !== "cancelada" && p.logistica?.etapa === "pronto",
+      );
+      setProntos(filaProntos);
       setErro("");
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Não foi possível carregar os motoboys.");
@@ -145,6 +166,7 @@ export default function PainelMotoboyProprio() {
     });
 
   const paradasPreview: ParadaLote[] = paradas.map((p) => ({
+    ...(p.preVendaId ? { preVendaId: p.preVendaId } : {}),
     codigo: p.codigo,
     cliente: p.cliente,
     endereco: p.endereco,
@@ -156,6 +178,27 @@ export default function PainelMotoboyProprio() {
   }));
   const resumoPreview = resumoAcertoLote(paradasPreview);
   const gruposPreview = agruparParadasPorBairro(paradasPreview);
+
+  function puxarPedidoPronto(pv: PedidoProntoSeparacao) {
+    if (paradas.some((p) => p.preVendaId === pv.id)) return;
+    const base = paradaDePreVendaPronta(pv, bairroGrupo);
+    const nova: ParadaRascunho = {
+      preVendaId: base.preVendaId,
+      codigo: base.codigo,
+      cliente: base.cliente,
+      endereco: base.endereco,
+      bairro: base.bairro,
+      formaCobranca: base.formaCobranca,
+      valorReais: (base.valorCobrarCentavos / 100).toFixed(2).replace(".", ","),
+      trocoReais: "",
+    };
+    setParadas((atuais) => {
+      if (atuais.length === 1 && !atuais[0].codigo && !atuais[0].endereco && !atuais[0].preVendaId) {
+        return [nova];
+      }
+      return atuais.length >= 15 ? atuais : [...atuais, nova];
+    });
+  }
 
   const criarLote = (ev: React.FormEvent) => {
     ev.preventDefault();
@@ -169,7 +212,8 @@ export default function PainelMotoboyProprio() {
       setMotoboys(dados.motoboys ?? []);
       setLotes(dados.lotes ?? []);
       setParadas([NOVA_PARADA()]);
-      setAviso("Lote de entrega criado e pronto para saída.");
+      setAviso("Lote de entrega criado e pedidos marcados como Saiu para entrega.");
+      await carregar();
     });
   };
 
@@ -241,6 +285,28 @@ export default function PainelMotoboyProprio() {
               <span>Bairro / região principal</span>
               <input value={bairroGrupo} onChange={(e) => setBairroGrupo(e.target.value)} placeholder="Ex.: Nações Unidas / Itacolomi" required />
             </label>
+
+            {prontos.length > 0 ? (
+              <div className="motoboy-prontos">
+                <span className="motoboy-prontos-titulo">Pedidos prontos na separação ({prontos.length}) — toque para puxar:</span>
+                <div className="motoboy-prontos-botoes">
+                  {prontos.map((pv) => {
+                    const jaNoLote = paradas.some((p) => p.preVendaId === pv.id);
+                    return (
+                      <button
+                        key={pv.id}
+                        type="button"
+                        className={jaNoLote ? "motoboy-pronto-btn is-usado" : "motoboy-pronto-btn"}
+                        disabled={jaNoLote || ocupado}
+                        onClick={() => puxarPedidoPronto(pv)}
+                      >
+                        {jaNoLote ? `✓ #${pv.codigo}` : `+ #${pv.codigo} · ${reais(pv.totalCentavos)}`}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : null}
 
             <div className="motoboy-paradas-edicao">
               {paradas.map((parada, idx) => (
