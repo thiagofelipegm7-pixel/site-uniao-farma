@@ -1,3 +1,4 @@
+import { env } from "cloudflare:workers";
 import { NextResponse } from "next/server";
 
 /**
@@ -20,12 +21,23 @@ type Pacote = {
 
 const globalCache = globalThis as unknown as { __ufWdInterno?: { savedAt: number; pacote: Pacote } };
 
+/** Mesmo padrão das rotas internas do catálogo: binding do Worker ou variável de ambiente. */
+function segredo(nome: string): string {
+  try {
+    const v = (env as unknown as Record<string, string | undefined>)[nome];
+    if (v) return v.trim();
+  } catch {
+    // sem binding
+  }
+  return process.env[nome]?.trim() || "";
+}
+
 async function lerPacote(): Promise<{ pacote: Pacote } | { erro: string; status: number }> {
   const cache = globalCache.__ufWdInterno;
   if (cache && Date.now() - cache.savedAt < CACHE_MS) return { pacote: cache.pacote };
 
-  const token = process.env.WEBDECISOR_READ_TOKEN?.trim();
-  if (!token) return { erro: "WEBDECISOR_READ_TOKEN não configurado no site", status: 503 };
+  const token = segredo("CATALOGO_READ_TOKEN");
+  if (!token) return { erro: "CATALOGO_READ_TOKEN não configurado no site", status: 503 };
 
   try {
     const resposta = await fetch(`${WORKER}/webdecisor/interno?loja=itacolomi`, {
