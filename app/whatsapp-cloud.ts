@@ -1,6 +1,7 @@
 import { SITE_URL, UNITS, type Unit } from "./site-config";
 
 const GRAPH_VERSION = "v25.0";
+const DIALOG_API_URL = "https://waba-v2.360dialog.io";
 
 export type InboundWhatsAppMessage = {
   id: string;
@@ -30,7 +31,20 @@ type WhatsAppChangeValue = {
   contacts?: Array<{ wa_id?: string; user_id?: string; profile?: { name?: string; username?: string } }>;
   messages?: MensagemWebhook[];
   message_echoes?: MensagemWebhook[];
+  history?: Array<{ threads?: Array<{ id?: string; messages?: MensagemWebhook[] }> }>;
+  state_sync?: Array<{
+    type?: string;
+    action?: string;
+    contact?: { full_name?: string; first_name?: string; phone_number?: string };
+    metadata?: { timestamp?: string };
+  }>;
   statuses?: Array<{ id?: string; status?: string }>;
+};
+
+export type ContatoCoexistencia = {
+  unidade: Unit["id"];
+  telefone: string;
+  nome: string;
 };
 
 function digitsOnly(value: string) {
@@ -67,15 +81,95 @@ function* whatsappChanges(payload: unknown) {
   const root = payload as {
     object?: string;
     entry?: Array<{ changes?: Array<{ field?: string; value?: WhatsAppChangeValue }> }>;
+    event?: string;
+    data?: WhatsAppChangeValue & { metadata?: WhatsAppChangeValue["metadata"] };
   };
   if (root.object && root.object !== "whatsapp_business_account") return;
-  for (const entry of Array.isArray(root.entry) ? root.entry : []) {
-    for (const change of Array.isArray(entry?.changes) ? entry.changes : []) {
-      if (change?.value) yield { field: change.field, value: change.value };
+  if (Array.isArray(root.entry)) {
+    for (const entry of root.entry) {
+      for (const change of Array.isArray(entry?.changes) ? entry.changes : []) {
+        if (change?.value) yield { field: change.field, value: change.value };
+      }
+    }
+    return;
+  }
+
+  // 360dialog's partner webhook envelope; direct client webhooks normally use Meta's entry/changes shape.
+  if (root.event && root.data) {
+    const field = root.event === "message" ? "messages" : root.event;
+    const value = root.data as WhatsAppChangeValue;
+    yield { field, value };
+  }
+}
+
+function mensagemTexto(message: MensagemWebhook) {
+  const value = message as MensagemWebhook & {
+    image?: { caption?: string };
+    video?: { caption?: string };
+    document?: { caption?: string; filename?: string };
+    location?: { name?: string; address?: string };
+    button?: { text?: string; payload?: string };
+  };
+  return value.text?.body || value.button?.text || value.interactive?.button_reply?.title ||
+    value.interactive?.list_reply?.title || value.image?.caption || value.video?.caption ||
+    value.document?.caption || (value.document?.filename ? `[Documento: ${value.document.filename}]` : "");
+}
+
+function unidadeDoValor(value: WhatsAppChangeValue): Unit["id"] | "unknown" {
+  return resolveUnitFromWhatsApp({
+    displayPhone: value.metadata?.display_phone_number,
+    phoneNumberId: value.metadata?.phone_number_id,
+  });
+}
+
+function *historyMessages(value: WhatsAppChangeValue, agora: number) {
+  const unidade = unidadeDoValor(value);
+  const canal = value.metadata?.phone_number_id;
+  const telefoneLoja = digitsOnly(value.metadata?.display_phone_number || "");
+  if (unidade === "unknown" || !canal || !/^\d{5,24}$/.test(canal)) return;
+  for (const history of Array.isArray(value.history) ? value.history : []) {
+    for (const thread of Array.isArray(history.threads) ? history.threads : []) {
+      const telefoneThread = thread.id || "";
+      for (const message of Array.isArray(thread.messages) ? thread.messages : []) {
+        if (!message?.id || message.type === "reaction") continue;
+        const enviadoPelaLoja = Boolean(message.to) || digitsOnly(message.from || "") === telefoneLoja;
+        const telefone = enviadoPelaLoja ? (message.to || telefoneThread) : (message.from || telefoneThread);
+        const timestamp = Number(message.timestamp) * 1000;
+        if (!WHATSAPP_TELEFONE.test(telefone) || !Number.isFinite(timestamp) || timestamp <= 0) continue;
+        const texto = mensagemTexto(message);
+        yield {
+          id: message.id,
+          unidade,
+          canal,
+          telefone,
+          bsuid: enviadoPelaLoja ? (message.to_user_id || "") : (message.from_user_id || ""),
+          tipo: enviadoPelaLoja ? (message.to ? "celular" : "saida") : "entrada",
+          nome: "",
+          texto: texto.trim() ? texto.slice(0, 4096) : `[${TIPOS_MIDIA[message.type ?? ""] || "Mensagem sem texto"}]`,
+          criadaEm: new Date(Math.min(timestamp, agora)).toISOString(),
+          historico: true,
+        } as const;
+      }
     }
   }
 }
 
+export function extrairContatosCoexistencia(payload: unknown): ContatoCoexistencia[] {
+  const contatos: ContatoCoexistencia[] = [];
+  for (const { field, value } of whatsappChanges(payload)) {
+    if (field !== "smb_app_state_sync") continue;
+    const unidade = unidadeDoValor(value);
+    if (unidade === "unknown") continue;
+    for (const item of Array.isArray(value.state_sync) ? value.state_sync : []) {
+      if (item.type !== "contact" || item.action === "delete") continue;
+      const telefone = digitsOnly(item.contact?.phone_number || "");
+      if (!WHATSAPP_TELEFONE.test(telefone)) continue;
+      const nome = (item.contact?.full_name || item.contact?.first_name || "").trim().slice(0, 100);
+      contatos.push({ unidade, telefone, nome });
+    }
+  }
+  return contatos;
+}
 function* inboundValues(payload: unknown) {
   for (const { field, value } of whatsappChanges(payload)) {
     if ((field && field !== "messages") || !Array.isArray(value.messages)) continue;
@@ -105,10 +199,11 @@ export type MensagemCrmWhatsApp = {
   canal: string;
   telefone: string;
   bsuid: string;
-  tipo: "entrada" | "celular";
+  tipo: "entrada" | "celular" | "saida";
   nome: string;
   texto: string;
   criadaEm: string;
+  historico?: boolean;
 };
 
 const TIPOS_MIDIA: Record<string, string> = {
@@ -127,6 +222,10 @@ export const WHATSAPP_BSUID = /^[A-Z]{2}\.\d{1,32}$/;
 export function extrairMensagensCrm(payload: unknown, agora = Date.now()): MensagemCrmWhatsApp[] {
   const mensagens: MensagemCrmWhatsApp[] = [];
   for (const { field, value } of whatsappChanges(payload)) {
+    if (field === "history") {
+      mensagens.push(...historyMessages(value, agora));
+      continue;
+    }
     const celular = field === "smb_message_echoes";
     if (field && field !== "messages" && !celular) continue;
     const lote = celular ? value.message_echoes : value.messages;
@@ -151,8 +250,7 @@ export function extrairMensagensCrm(payload: unknown, agora = Date.now()): Mensa
       const timestamp = Number(message.timestamp) * 1000;
       if ((!telefoneValido && !bsuidValido) || !Number.isFinite(timestamp) || timestamp <= 0) continue;
       const nome = contato?.profile?.name || contato?.profile?.username || "";
-      const texto = message.text?.body || message.button?.text ||
-        message.interactive?.button_reply?.title || message.interactive?.list_reply?.title;
+      const texto = mensagemTexto(message);
       mensagens.push({
         id: message.id,
         unidade,
@@ -198,9 +296,54 @@ export async function verifyWhatsAppSignature(rawBody: string, signatureHeader: 
   return timingSafeEqual(toHex(digest), expected);
 }
 
+export function provedorWhatsApp() {
+  return process.env.WHATSAPP_PROVIDER?.trim().toLowerCase() === "360dialog" ? "360dialog" : "meta";
+}
+
+export function verify360DialogWebhookSecret(supplied: string | null) {
+  const expected = process.env.WHATSAPP_360DIALOG_WEBHOOK_SECRET?.trim();
+  if (!expected || !supplied || supplied.length !== expected.length) return false;
+  let diff = 0;
+  for (let index = 0; index < expected.length; index += 1) diff |= expected.charCodeAt(index) ^ supplied.charCodeAt(index);
+  return diff === 0;
+}
+
+function apiKeyForPhone(phoneNumberId: string) {
+  const unidade = resolveUnitFromWhatsApp({ phoneNumberId });
+  const chavePorUnidade = unidade === "nacoes"
+    ? process.env.WHATSAPP_360DIALOG_API_KEY_NACOES
+    : unidade === "fatima"
+      ? process.env.WHATSAPP_360DIALOG_API_KEY_FATIMA
+      : unidade === "itacolomi"
+        ? process.env.WHATSAPP_360DIALOG_API_KEY_ITACOLOMI
+        : undefined;
+  return chavePorUnidade?.trim() || process.env.WHATSAPP_360DIALOG_API_KEY?.trim();
+}
+
 export async function sendWhatsAppText(phoneNumberId: string, to: string, body: string) {
+  if (!phoneNumberId || !to || !body) return { ok: false as const, error: "missing_config" };
+
+  if (provedorWhatsApp() === "360dialog") {
+    const apiKey = apiKeyForPhone(phoneNumberId);
+    if (!apiKey) return { ok: false as const, error: "missing_config" };
+    if (WHATSAPP_BSUID.test(to)) return { ok: false as const, error: "unsupported_recipient" };
+    const response = await fetch(`${DIALOG_API_URL}/messages`, {
+      method: "POST",
+      signal: AbortSignal.timeout(15_000),
+      headers: { "D360-API-KEY": apiKey, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        messaging_product: "whatsapp",
+        recipient_type: "individual",
+        to,
+        type: "text",
+        text: { preview_url: false, body },
+      }),
+    });
+    return response.ok ? { ok: true as const } : { ok: false as const, error: `dialog_${response.status}` };
+  }
+
   const token = process.env.WHATSAPP_ACCESS_TOKEN?.trim();
-  if (!token || !phoneNumberId || !to || !body) return { ok: false as const, error: "missing_config" };
+  if (!token) return { ok: false as const, error: "missing_config" };
 
   const response = await fetch(`https://graph.facebook.com/${GRAPH_VERSION}/${phoneNumberId}/messages`, {
     method: "POST",
@@ -224,10 +367,19 @@ export async function sendWhatsAppText(phoneNumberId: string, to: string, body: 
 }
 
 export function webhookConfigStatus() {
+  const provider = provedorWhatsApp();
+  const apiKeysReady = Boolean(
+    process.env.WHATSAPP_360DIALOG_API_KEY?.trim() ||
+    process.env.WHATSAPP_360DIALOG_API_KEY_FATIMA?.trim() ||
+    process.env.WHATSAPP_360DIALOG_API_KEY_NACOES?.trim() ||
+    process.env.WHATSAPP_360DIALOG_API_KEY_ITACOLOMI?.trim(),
+  );
   return {
+    provider,
     verifyTokenReady: Boolean(process.env.WHATSAPP_VERIFY_TOKEN?.trim()),
     appSecretReady: Boolean(process.env.WHATSAPP_APP_SECRET?.trim()),
-    accessTokenReady: Boolean(process.env.WHATSAPP_ACCESS_TOKEN?.trim()),
+    webhookSecretReady: Boolean(process.env.WHATSAPP_360DIALOG_WEBHOOK_SECRET?.trim()),
+    accessTokenReady: provider === "360dialog" ? apiKeysReady : Boolean(process.env.WHATSAPP_ACCESS_TOKEN?.trim()),
     callbackPath: "/api/whatsapp/webhook",
     callbackUrl: `${SITE_URL}/api/whatsapp/webhook`,
     phoneIds: {
