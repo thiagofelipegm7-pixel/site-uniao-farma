@@ -26,7 +26,7 @@ export default function CheckoutRapido() {
         <strong style={{ display: "block", fontSize: "1rem" }}>Olá, {nome}!</strong>
         <small>Dados do último pedido salvos · pague só na entrega ou retirada.</small>
       </div>
-      <a href="/reserva" className="uf-botao" style={{ background: "#fff", color: "#000000" }}>
+      <a href="/reserva" className="uf-botao uf-botao-claro">
         Repetir pedido
       </a>
     </div>
