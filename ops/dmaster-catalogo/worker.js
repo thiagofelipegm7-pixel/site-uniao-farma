@@ -1,3 +1,4 @@
+import { calcularResumo } from "./resumo.js";
 // dmaster-catalogo: stores the latest product catalog (uploaded from the pharmacy terminal) in KV
 // and serves it to authorized readers.
 //   GET  /            -> "ok"
@@ -564,6 +565,16 @@ async function webdecisorLer(request, env, url) {
    Nunca entram no catálogo público. Só o token de leitura consegue ler; o envio usa o token de upload.
    CPF e CRM chegam já mascarados pelo script do PC. */
 const internoKey = (loja) => "webdecisor-interno:" + loja;
+const resumoKey = (loja) => "webdecisor-resumo:" + loja;
+
+async function webdecisorResumoLer(request, env, url) {
+  if (!(await authorized(request, env.READ_TOKEN))) return json({ error: "unauthorized" }, 401);
+  const loja = (url.searchParams.get("loja") || "itacolomi").toLowerCase();
+  if (!validLoja(loja)) return json({ error: "invalid_loja" }, 400);
+  const texto = await env.CATALOGO.get(resumoKey(loja));
+  if (!texto) return json({ error: "not_found", loja }, 404);
+  return new Response(texto, { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
+}
 // Grupos obrigatórios (clientes, vendas, sngpc) e opcionais (os demais, para o painel interno).
 const CAMPOS_INTERNOS = {
   clientes: ["ClienteID", "Nome", "CPFMascarado", "Cidade", "Estado", "Telefone", "Email", "Ativo"],
@@ -628,6 +639,8 @@ async function webdecisorInterno(request, env) {
     .filter((g) => Number(metaAnterior[g] ?? 0) >= 20 && pacote[g].length < Number(metaAnterior[g]) * 0.9)
     .map((g) => ({ grupo: g, anterior: Number(metaAnterior[g]), atual: pacote[g].length }));
   await env.CATALOGO.put(internoKey(loja), gz, { metadata: { geradoEm: pacote.geradoEm, recebidoEm: pacote.recebidoEm, ...contagens } });
+  // Resumos já calculados (totais, períodos, dashboard): o site lê este arquivo pequeno, sem baixar o pacote inteiro.
+  await env.CATALOGO.put(resumoKey(loja), JSON.stringify(calcularResumo(pacote)));
   return json({ ok: true, loja, ...contagens, recebidoEm: pacote.recebidoEm, alertas });
 }
 
@@ -647,6 +660,7 @@ export default {
     if (request.method === "GET" && url.pathname === "/") return new Response("ok");
     if (request.method === "POST" && url.pathname === "/webdecisor/interno") return webdecisorInterno(request, env);
     if (request.method === "GET" && url.pathname === "/webdecisor/interno") return webdecisorInternoLer(request, env, url);
+    if (request.method === "GET" && url.pathname === "/webdecisor/resumo") return webdecisorResumoLer(request, env, url);
     if (request.method === "POST" && url.pathname === "/webdecisor") return webdecisor(request, env);
     if (request.method === "GET" && url.pathname === "/webdecisor") return webdecisorLer(request, env, url);
     if (request.method === "POST" && url.pathname === "/upload") return upload(request, env);

@@ -101,3 +101,45 @@ export function clientesComPadrao(pacote: Pacote): Linha[] {
 export function normalizar(v: unknown): string {
   return String(v ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 }
+
+/** Resumo já calculado pelo Worker a cada envio (totais, períodos, dashboard). Arquivo pequeno: não baixa o pacote inteiro. */
+export type ResumoCalculado = {
+  loja: string;
+  geradoEm: string | null;
+  recebidoEm: string | null;
+  calculadoEm: string;
+  resumo: { clientes: number; clientesAtivos: number; vendas: number; vendasIdentificadas: number; devolucoes: number; valorVendas: number; compras: number; produtos: number; fornecedores: number; vendedores: number; sngpc: number };
+  periodos: Array<Linha & { id: string; nome: string; inicio: string; vendas: number; devolucoes: number; valorLiquido: number; cmv: number; margem: number; quantidade: number }>;
+  mensal: Array<Linha & { mes: string; rotulo: string; valor: number; vendas: number; percentualIdentificadas: number; cmv: number; margem: number }>;
+  dashboard: { periodos: Record<string, Linha & { id: string; rotulo: string; inicio: string; kpis: Linha; anterior: Linha }> };
+};
+
+const globalResumo = globalThis as unknown as { __ufWdResumo?: { savedAt: number; dados: ResumoCalculado } };
+
+export async function lerResumo(): Promise<{ resumo: ResumoCalculado } | { erro: string; status: number }> {
+  const cache = globalResumo.__ufWdResumo;
+  if (cache && Date.now() - cache.savedAt < CACHE_MS) return { resumo: cache.dados };
+
+  const token = segredo("CATALOGO_READ_TOKEN");
+  if (!token) return { erro: "CATALOGO_READ_TOKEN não configurado no site", status: 503 };
+
+  try {
+    const resposta = await fetch(`${WORKER}/webdecisor/resumo?loja=itacolomi`, {
+      headers: { Authorization: `Bearer ${token}` },
+      cache: "no-store",
+    });
+    if (resposta.status === 404) return { erro: "Os resumos ainda não foram calculados. Rode o envio do PC da loja (webdecisor-interno.ps1 -Enviar).", status: 404 };
+    if (!resposta.ok) return { erro: `Worker respondeu ${resposta.status}`, status: 502 };
+    const dados = (await resposta.json()) as ResumoCalculado;
+    globalResumo.__ufWdResumo = { savedAt: Date.now(), dados };
+    return { resumo: dados };
+  } catch {
+    return { erro: "Não foi possível falar com o Worker agora", status: 502 };
+  }
+}
+
+/** Remove custo, CMV e margem de linhas quando o papel não pode vê-los. */
+export function semCustoNosResumos<T extends Linha>(linhas: T[], podeCusto: boolean): T[] {
+  if (podeCusto) return linhas;
+  return linhas.map(({ cmv, margem, margemPercentual, ...resto }) => resto as T);
+}
