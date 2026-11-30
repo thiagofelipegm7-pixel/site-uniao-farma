@@ -15,12 +15,13 @@ type Dados = {
   compras: Linha[];
   fornecedores: Linha[];
   vendedores: Linha[];
+  lojas?: Linha[];
 };
-type Aba = "resumo" | "clientes" | "vendas" | "compras" | "produtos" | "fornecedores" | "vendedores" | "sngpc";
+type Aba = "resumo" | "clientes" | "vendas" | "compras" | "produtos" | "fornecedores" | "vendedores" | "lojas" | "sngpc";
 
 const ABAS: Array<[Aba, string]> = [
   ["resumo", "Resumo"], ["clientes", "Clientes"], ["vendas", "Vendas"], ["compras", "Compras"],
-  ["produtos", "Produtos e custo"], ["fornecedores", "Fornecedores"], ["vendedores", "Vendedores"], ["sngpc", "SNGPC"],
+  ["produtos", "Produtos e custo"], ["fornecedores", "Fornecedores"], ["vendedores", "Vendedores"], ["lojas", "Lojas"], ["sngpc", "SNGPC"],
 ];
 
 const REAIS = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
@@ -113,13 +114,15 @@ export default function WebDecisorPainel() {
       {aba === "clientes" && (
         <Tabela rotulo="Clientes" linhas={dados.clientes} colunas={[
           ["ClienteID", "Nº"], ["Nome", "Nome"], ["Ativo", "Situação", (v) => (v === 1 || v === true ? "Ativo" : "Inativo")],
-          ["CPFMascarado", "CPF"], ["Cidade", "Cidade"], ["Estado", "UF"], ["Telefone", "Telefone"], ["Email", "E-mail"],
+          ["CPFMascarado", "CPF"], ["DataNascimento", "Nascimento", (v) => (typeof v === "string" ? DATA(v) : "—")], ["Sexo", "Sexo"],
+          ["Endereco", "Endereço"], ["Cidade", "Cidade"], ["Estado", "UF"], ["Telefone", "Telefone"], ["Email", "E-mail"],
         ]} />
       )}
       {aba === "vendas" && (
         <Tabela rotulo="Vendas" linhas={dados.vendas} colunas={[
           ["Data", "Data", (v) => (typeof v === "string" ? DATA(v) : "—")], ["ProdutoId", "Produto"], ["ClienteID", "Cliente"],
-          ["Qtde", "Qtde"], ["ValorLiquido", "Valor líquido", moeda], ["ValorCusto", "Custo", moeda], ["VendaOuDevolucao", "Tipo"],
+          ["Qtde", "Qtde"], ["ValorLiquido", "Valor líquido", moeda], ["ValorCusto", "Custo", moeda], ["CMV", "CMV", moeda],
+          ["FormaPagamento", "Pagamento"], ["Caixa", "Caixa"], ["Entregador", "Entregador"], ["Convenio", "Convênio"], ["VendaOuDevolucao", "Tipo"],
         ]} />
       )}
       {aba === "compras" && (
@@ -132,7 +135,8 @@ export default function WebDecisorPainel() {
       {aba === "produtos" && (
         <Tabela rotulo="Produtos" linhas={dados.produtos} colunas={[
           ["ProdutoID", "Nº"], ["Descricao", "Descrição"], ["Codbarras", "Código de barras"], ["Fabricante", "Fabricante"],
-          ["Grupo", "Grupo"], ["Ativo", "Situação", (v) => (v === 1 || v === true ? "Ativo" : "Inativo")],
+          ["Grupo", "Grupo"], ["Categoria", "Categoria"], ["Laboratorio", "Laboratório"], ["PrincipioAtivo", "Princípio ativo"],
+          ["EstoqueMinimo", "Estoque mínimo"], ["Ativo", "Situação", (v) => (v === 1 || v === true ? "Ativo" : "Inativo")],
           ["CustoUnitario", "Custo unitário", moeda], ["CustoMedio", "Custo médio", moeda],
         ]} />
       )}
@@ -146,6 +150,12 @@ export default function WebDecisorPainel() {
         <Tabela rotulo="Vendedores" linhas={dados.vendedores} colunas={[
           ["VendedorID", "Nº"], ["Nome", "Nome"], ["CPFMascarado", "CPF"], ["Email", "E-mail"],
           ["Ativo", "Situação", (v) => (v === 1 || v === true ? "Ativo" : "Inativo")],
+        ]} />
+      )}
+      {aba === "lojas" && (
+        <Tabela rotulo="Lojas" linhas={dados.lojas ?? []} colunas={[
+          ["CodigoLoja", "Nº"], ["NomeLoja", "Loja"], ["RazaoSocial", "Razão social"], ["CNPJ", "CNPJ"],
+          ["Endereco", "Endereço"], ["Numero", "Nº"], ["Bairro", "Bairro"], ["Cidade", "Cidade"], ["Estado", "UF"], ["Cep", "CEP"],
         ]} />
       )}
       {aba === "sngpc" && (
