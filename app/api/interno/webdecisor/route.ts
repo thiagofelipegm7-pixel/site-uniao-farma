@@ -17,6 +17,10 @@ type Pacote = {
   clientes: Array<Record<string, unknown>>;
   vendas: Array<Record<string, unknown>>;
   sngpc: Array<Record<string, unknown>>;
+  produtos?: Array<Record<string, unknown>>;
+  compras?: Array<Record<string, unknown>>;
+  fornecedores?: Array<Record<string, unknown>>;
+  vendedores?: Array<Record<string, unknown>>;
 };
 
 const globalCache = globalThis as unknown as { __ufWdInterno?: { savedAt: number; pacote: Pacote } };
@@ -65,12 +69,21 @@ export async function GET() {
     recebidoEm: pacote.recebidoEm,
     resumo: {
       clientes: pacote.clientes.length,
+      clientesAtivos: pacote.clientes.filter((c) => c.Ativo === 1 || c.Ativo === true).length,
       vendas: pacote.vendas.length,
       valorVendas: totalVendas,
+      compras: (pacote.compras ?? []).length,
+      produtos: (pacote.produtos ?? []).length,
+      fornecedores: (pacote.fornecedores ?? []).length,
+      vendedores: (pacote.vendedores ?? []).length,
       sngpc: pacote.sngpc.length,
     },
     clientes: pacote.clientes,
     vendas: pacote.vendas.slice(-500).reverse(),
     sngpc: pacote.sngpc,
+    produtos: pacote.produtos ?? [],
+    compras: (pacote.compras ?? []).slice(-500).reverse(),
+    fornecedores: pacote.fornecedores ?? [],
+    vendedores: pacote.vendedores ?? [],
   });
 }

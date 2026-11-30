@@ -564,11 +564,17 @@ async function webdecisorLer(request, env, url) {
    Nunca entram no catálogo público. Só o token de leitura consegue ler; o envio usa o token de upload.
    CPF e CRM chegam já mascarados pelo script do PC. */
 const internoKey = (loja) => "webdecisor-interno:" + loja;
+// Grupos obrigatórios (clientes, vendas, sngpc) e opcionais (os demais, para o painel interno).
 const CAMPOS_INTERNOS = {
   clientes: ["ClienteID", "Nome", "CPFMascarado", "Cidade", "Estado", "Telefone", "Email", "Ativo"],
   vendas: ["MovimentoID", "ProdutoId", "ClienteID", "VendedorID", "CupomID", "Data", "Qtde", "ValorBruto", "ValorLiquido", "ValorCusto", "VendaOuDevolucao"],
   sngpc: ["SNGPCID", "ProdutoId", "CupomID", "CRMMascarado", "TipoPrescricao", "Descricao", "QtdePrescricao", "DataPrescricao"],
+  produtos: ["ProdutoID", "Descricao", "Codbarras", "Unidade", "Ativo", "CustoUnitario", "CustoMedio", "Fabricante", "Grupo"],
+  compras: ["NotaFiscalId", "ProdutoID", "FornecedorID", "Data", "Qtde", "ValorBruto", "ValorLiquido", "ValorCusto", "ValorST", "ValorDespesa", "CompraOuDevolucao", "Status"],
+  fornecedores: ["FornecedorID", "NomeFantasia", "RazaoSocial", "CNPJ", "Cidade", "UF", "Email", "Ativo"],
+  vendedores: ["VendedorID", "Nome", "CPFMascarado", "Email", "Ativo"],
 };
+const GRUPOS_OBRIGATORIOS = ["clientes", "vendas", "sngpc"];
 // CPF/CRM inteiros nunca devem chegar aqui.
 const CHAVES_CRUAS = ["cpf", "crm"];
 
@@ -593,7 +599,7 @@ async function webdecisorInterno(request, env) {
   }
   const loja = String(data?.loja || "itacolomi").toLowerCase();
   if (!validLoja(loja)) return json({ error: "invalid_payload" }, 400);
-  for (const grupo of Object.keys(CAMPOS_INTERNOS)) {
+  for (const grupo of GRUPOS_OBRIGATORIOS) {
     if (!Array.isArray(data[grupo])) return json({ error: "invalid_payload", campo: grupo }, 400);
   }
   if (temChaveCrua(data)) return json({ error: "cpf_ou_crm_inteiro", hint: "mascare CPF e CRM no PC antes de enviar" }, 422);
@@ -604,12 +610,15 @@ async function webdecisorInterno(request, env) {
     clientes: data.clientes,
     vendas: data.vendas,
     sngpc: data.sngpc,
+    produtos: Array.isArray(data.produtos) ? data.produtos : [],
+    compras: Array.isArray(data.compras) ? data.compras : [],
+    fornecedores: Array.isArray(data.fornecedores) ? data.fornecedores : [],
+    vendedores: Array.isArray(data.vendedores) ? data.vendedores : [],
   };
   const gz = await gzip(enc.encode(JSON.stringify(pacote)));
-  await env.CATALOGO.put(internoKey(loja), gz, {
-    metadata: { geradoEm: pacote.geradoEm, recebidoEm: pacote.recebidoEm, clientes: pacote.clientes.length, vendas: pacote.vendas.length, sngpc: pacote.sngpc.length },
-  });
-  return json({ ok: true, loja, clientes: pacote.clientes.length, vendas: pacote.vendas.length, sngpc: pacote.sngpc.length, recebidoEm: pacote.recebidoEm });
+  const contagens = Object.fromEntries(Object.keys(CAMPOS_INTERNOS).map((g) => [g, pacote[g].length]));
+  await env.CATALOGO.put(internoKey(loja), gz, { metadata: { geradoEm: pacote.geradoEm, recebidoEm: pacote.recebidoEm, ...contagens } });
+  return json({ ok: true, loja, ...contagens, recebidoEm: pacote.recebidoEm });
 }
 
 async function webdecisorInternoLer(request, env, url) {

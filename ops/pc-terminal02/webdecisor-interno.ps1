@@ -77,9 +77,17 @@ try {
     $conn.Open()
     try {
         # CPF e CRM so saem mascarados: os dois ultimos digitos.
-        $clientes = Consulta $conn "SELECT ClienteID, Nome, '***' + RIGHT(REPLACE(REPLACE(REPLACE(ISNULL(CPF,''),'.',''),'-',''),' ',''), 2) AS CPFMascarado, Cidade, Estado, Telefone, Email, Ativo FROM dbo.View_WebDecisor_Cliente WHERE Ativo = 1"
+        # Clientes: todos (ativos e inativos). Campo Ativo vai junto para o painel separar.
+        $clientes = Consulta $conn "SELECT ClienteID, Nome, '***' + RIGHT(REPLACE(REPLACE(REPLACE(ISNULL(CPF,''),'.',''),'-',''),' ',''), 2) AS CPFMascarado, Cidade, Estado, Telefone, Email, Ativo FROM dbo.View_WebDecisor_Cliente"
         $vendas = Consulta $conn "SELECT MovimentoID, ProdutoId, ClienteID, VendedorID, CupomID, Data, Qtde, ValorBruto, ValorLiquido, ValorCusto, VendaOuDevolucao FROM dbo.View_WebDecisor_Venda WHERE Data >= DATEADD(month, -$MesesVendas, GETDATE())"
         $sngpc = Consulta $conn "SELECT SNGPCID, ProdutoId, CupomID, '***' + RIGHT(REPLACE(ISNULL(CRM,''),' ',''), 2) AS CRMMascarado, TipoPrescricao, Descricao, QtdePrescricao, DataPrescricao FROM dbo.View_WebDecisor_VendaSNGPC"
+        # Produtos com custo (uso interno): todos, ativos e inativos.
+        $produtos = Consulta $conn "SELECT ProdutoID, Descricao, Codbarras, Unidade, Ativo, CustoUnitario, CustoMedio, ExtracaoFabricante_Nome AS Fabricante, ExtracaoProdutoGrupo_Descricao AS Grupo FROM dbo.View_WebDecisor_Produto"
+        # Compras dos ultimos 12 meses (mesmo periodo das vendas). Chave da NF-e fica de fora.
+        $compras = Consulta $conn "SELECT NotaFiscalId, ProdutoID, FornecedorID, Data, Qtde, ValorBruto, ValorLiquido, ValorCusto, ValorST, ValorDespesa, CompraOuDevolucao, Status FROM dbo.View_WebDecisor_Compra WHERE Data >= DATEADD(month, -$MesesVendas, GETDATE())"
+        $fornecedores = Consulta $conn "SELECT FornecedorID, NomeFantasia, RazaoSocial, CNPJ, Cidade, UF, Email, Ativo FROM dbo.View_WebDecisor_Fornecedor"
+        # Vendedores: CPF mascarado na propria consulta.
+        $vendedores = Consulta $conn "SELECT VendedorID, Nome, '***' + RIGHT(REPLACE(REPLACE(REPLACE(ISNULL(Cpf,''),'.',''),'-',''),' ',''), 2) AS CPFMascarado, Email, Ativo FROM dbo.View_WebDecisor_Vendedor"
     } finally { $conn.Dispose() }
 
     $pacote = [ordered]@{
@@ -88,8 +96,12 @@ try {
         clientes = $clientes
         vendas = $vendas
         sngpc = $sngpc
+        produtos = $produtos
+        compras = $compras
+        fornecedores = $fornecedores
+        vendedores = $vendedores
     }
-    $resumo = "clientes=$($clientes.Count) vendas=$($vendas.Count) sngpc=$($sngpc.Count) (vendas: ultimos $MesesVendas meses)"
+    $resumo = "clientes=$($clientes.Count) vendas=$($vendas.Count) sngpc=$($sngpc.Count) produtos=$($produtos.Count) compras=$($compras.Count) fornecedores=$($fornecedores.Count) vendedores=$($vendedores.Count)"
     "Lido: $resumo"
 
     if (-not $Enviar) {
