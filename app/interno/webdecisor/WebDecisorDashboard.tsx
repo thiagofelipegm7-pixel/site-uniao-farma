@@ -47,7 +47,7 @@ function Barras({ titulo, itens, formata = REAIS.format }: { titulo: string; ite
   const maximo = Math.max(...informados.map((i) => Math.abs(i.valor)), 1);
   return (
     <section className="wd-card wd-grafico" aria-label={titulo}>
-      <h3>{titulo}</h3>
+      <h2>{titulo}</h2>
       <ul className="wd-barras">
         {informados.map((i) => (
           <li key={i.nome}>
@@ -129,12 +129,12 @@ export default function WebDecisorDashboard() {
       </div>
 
       <section className="wd-card wd-grafico" aria-label="Evolução mensal">
-        <h3>Faturamento por mês (últimos 12 meses)</h3>
+        <h2>Faturamento por mês (últimos 12 meses)</h2>
         <Colunas pontos={dados.mensal} />
       </section>
 
       <section className="wd-card wd-grafico" aria-label="Percentual de vendas identificadas por mês">
-        <h3>Vendas com cliente identificado, por mês</h3>
+        <h2>Vendas com cliente identificado, por mês</h2>
         <ul className="wd-barras">
           {dados.mensal.map((m) => (
             <li key={m.mes}>
