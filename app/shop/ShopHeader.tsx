@@ -552,7 +552,12 @@ export default function ShopHeader({ consultaInicial = "" }: { consultaInicial?:
         ) : null}
         <div className="shop-acoes">
           <a className="shop-receita" href="/receita" aria-label="Enviar receita" data-track-event="receita_cabecalho">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5" /><path d="M12 17v-5M9.5 14.5h5" /></svg>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <rect x="8" y="2.5" width="8" height="3.5" rx="1" />
+              <path d="M16 4h2a2 2 0 0 1 2 2v13.5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+              <path d="M12 9.5v4M10 11.5h4" />
+              <path d="M8.5 16.5h7" />
+            </svg>
             <span>Receita</span>
           </a>
           <ReservaSacola />
