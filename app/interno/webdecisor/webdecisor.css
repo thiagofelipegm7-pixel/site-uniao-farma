@@ -55,3 +55,18 @@
 .wd-chip:disabled { opacity: .5; cursor: not-allowed; }
 .wd-paginacao { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 12px; margin-top: 4px; }
 .wd-chip[disabled] { opacity: .5; cursor: not-allowed; }
+
+/* Dashboard */
+.wd-dashboard { display: grid; gap: 18px; }
+.wd-grafico { display: grid; gap: 10px; }
+.wd-grafico h3 { font-size: 1.1rem; }
+.wd-grade-graficos { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+.wd-barras { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.wd-barras li { display: grid; grid-template-columns: minmax(90px, 1.2fr) 2fr; gap: 4px 10px; align-items: center; }
+.wd-barras-nome { font-weight: 600; font-size: .9rem; overflow-wrap: anywhere; }
+.wd-barras-valor { grid-column: 2; font-size: .85rem; color: #3d3a33; font-variant-numeric: tabular-nums; }
+.wd-barras li .wd-barra { grid-column: 2; }
+.wd-grafico-colunas { margin: 0; display: grid; gap: 8px; }
+.wd-grafico-colunas svg { width: 100%; height: auto; max-height: 260px; }
+.wd-coluna { fill: #ff4fa3; stroke: #111; stroke-width: 2; }
+.wd-eixo { font-size: 11px; fill: #111; font-family: inherit; }
