@@ -17,19 +17,19 @@ const OFFERS_FAQS = [
   },
   {
     q: "Até quando vale?",
-    a: "As ofertas da Black Friday valem por tempo limitado, enquanto durar o estoque em cada loja. Confirme na loja antes de sair de casa.",
+    a: "As ofertas da semana valem por tempo limitado, enquanto durar o estoque em cada loja. Confirme na loja antes de sair de casa.",
   },
 ];
 
 export const metadata: Metadata = {
-  title: { absolute: "Black Friday União Farma: ofertas em Sabará" },
+  title: { absolute: "Ofertas da semana — União Farma em Sabará" },
   description:
-    "Black Friday União Farma: ofertas por tempo limitado. Confirme preço e estoque no WhatsApp da loja — Fátima, Nações Unidas ou Itacolomi.",
+    "Ofertas da semana União Farma: promoções por tempo limitado. Confirme preço e estoque no WhatsApp da loja — Fátima, Nações Unidas ou Itacolomi.",
   alternates: { canonical: "/ofertas" },
   openGraph: {
-    title: "Black Friday União Farma: ofertas em Sabará",
+    title: "Ofertas da semana — União Farma em Sabará",
     description:
-      "Black Friday União Farma: ofertas por tempo limitado. Confirme na loja do seu bairro se ainda tem e quanto custa.",
+      "Ofertas da semana União Farma: promoções por tempo limitado. Confirme na loja do seu bairro se ainda tem e quanto custa.",
     url: `${SITE_URL}/ofertas`,
     type: "website",
     images: [
@@ -43,7 +43,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "Black Friday União Farma: ofertas em Sabará",
+    title: "Ofertas da semana — União Farma em Sabará",
     description: "Ofertas por tempo limitado. Confirme preço e estoque no WhatsApp da loja.",
     images: [`${SITE_URL}/ofertas-og-optimized.jpg`],
   },
@@ -56,9 +56,9 @@ const structuredData = {
       "@type": "WebPage",
       "@id": `${SITE_URL}/ofertas#webpage`,
       url: `${SITE_URL}/ofertas`,
-      name: "Black Friday União Farma: ofertas em Sabará",
+      name: "Ofertas da semana — União Farma em Sabará",
       description:
-        "Black Friday União Farma: ofertas por tempo limitado. Confirme preço e estoque no WhatsApp da loja.",
+        "Ofertas da semana União Farma: promoções por tempo limitado. Confirme preço e estoque no WhatsApp da loja.",
       isPartOf: { "@id": `${SITE_URL}/#website` },
       inLanguage: "pt-BR",
     },
