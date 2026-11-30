@@ -72,6 +72,10 @@ export default function PainelFotos({ modo = "completo", titulo = "Produtos", de
   const CHAVE_CACHE = "pf-produtos-cache-v1";
   // Lido só depois de montar (no servidor não há localStorage, e ler na renderização causaria erro de hidratação).
   const [dados, setDados] = useState<Resposta | null>(null);
+  const [montado, setMontado] = useState(false);
+  useEffect(() => {
+    setMontado(true);
+  }, []);
   const [atualizando, setAtualizando] = useState(false);
   const [erro, setErro] = useState(false);
   const [busca, setBusca] = useState("");
@@ -861,6 +865,18 @@ export default function PainelFotos({ modo = "completo", titulo = "Produtos", de
     set(v);
     setPagina(1);
   };
+
+  if (!montado) {
+    return (
+      <section className="painel-fotos">
+        <header className="pf-cabeca">
+          {titulo ? (nivel === 2 ? <h2>{titulo}</h2> : <h1>{titulo}</h1>) : null}
+          {descricao ? <p>{descricao}</p> : null}
+        </header>
+        <p>Carregando painel de produtos…</p>
+      </section>
+    );
+  }
 
   return (
     <>
