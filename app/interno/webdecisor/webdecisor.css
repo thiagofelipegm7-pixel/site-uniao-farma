@@ -70,3 +70,6 @@
 .wd-grafico-colunas svg { width: 100%; height: auto; max-height: 260px; }
 .wd-coluna { fill: #ff4fa3; stroke: #111; stroke-width: 2; }
 .wd-eixo { font-size: 11px; fill: #111; font-family: inherit; }
+.wd-variacao { display: block; font-weight: 700; font-size: .85rem; padding: 2px 8px; border: 2px solid #111; border-radius: 999px; width: fit-content; background: #fff; }
+.wd-variacao.sobe { background: #7ed957; }
+.wd-variacao.desce { background: #ff8a8a; }
