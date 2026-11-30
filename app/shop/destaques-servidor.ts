@@ -203,6 +203,7 @@ export function ofertasDaHome(now = new Date()): ItemOferta[] {
     porNome.set(chave, {
       nome: item.nome,
       lab: item.lab,
+      categoria: "Medicamentos",
       preco: item.preco,
       isMIP: false,
       esgotado: item.esgotado,

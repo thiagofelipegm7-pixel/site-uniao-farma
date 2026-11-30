@@ -6,7 +6,16 @@ import { classificarBotIa, origemReferenciaIa } from "../app/seo-ia/telemetria-i
 import { CACHE_CONTROL_HTML_PUBLICO, decidirCacheBorda, respostaPodeSerGuardada } from "../app/seo-ia/cache-borda";
 
 type Fetcher = { fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> };
-type D1Database = Record<string, unknown>;
+type D1Statement = {
+  bind(...values: unknown[]): D1Statement;
+  first<T>(): Promise<T | null>;
+  all<T>(): Promise<{ results: T[] }>;
+  run(): Promise<{ meta: { changes: number } }>;
+};
+type D1Database = {
+  prepare(sql: string): D1Statement;
+  batch(statements: D1Statement[]): Promise<unknown>;
+};
 
 interface Env {
   ASSETS: Fetcher;

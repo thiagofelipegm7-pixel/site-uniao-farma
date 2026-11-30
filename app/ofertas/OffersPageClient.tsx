@@ -46,6 +46,9 @@ export default function OffersPageClient({
                   ? `Ofertas válidas até ${formatOfferDate(validade)}, enquanto durar o estoque em cada loja.`
                   : "Vale enquanto durar o estoque em cada loja."}
               </p>
+              <p style={{ marginTop: "0.9rem" }}>
+                <a href="/kits" className="btn btn-secondary">Ver kits prontos e Leve Mais (higiene e infantil) →</a>
+              </p>
             </div>
           </div>
         </section>
