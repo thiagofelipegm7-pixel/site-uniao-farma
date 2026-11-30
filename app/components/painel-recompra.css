@@ -7,7 +7,12 @@
 .precompra-whats { flex: 1 1 100%; border: 0; background: #1a7f4b; color: #ffffff; }
 .precompra-whats:hover { background: #146a3e; }
 .precompra-enviado { flex: 1; border: 1px solid #10857f; background: #ffffff; color: #0b716d; }
+.precompra-combo { flex: 1 1 100%; border: 1px solid #1a7f4b; background: #e7f8ee; color: #145a36; }
+.precompra-combo:hover { background: #d4f2e0; }
+.precompra-copiar { flex: 1; border: 1px solid #d7e0de; background: #ffffff; color: #263744; }
+.precompra-copiar:hover { background: #f2f6f5; }
 .precompra-sair { flex: 1; border: 1px solid #d9c3c1; background: #ffffff; color: #9e2824; }
+.precompra-cabeca-lista { flex-wrap: wrap; }
 .precompra-acoes button:disabled { opacity: 0.6; cursor: wait; }
 .precompra-acoes :focus-visible { outline: 3px solid #000000; outline-offset: 2px; }
 @layer design {

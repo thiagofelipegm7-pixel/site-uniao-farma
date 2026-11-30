@@ -21,7 +21,7 @@ export type ItemCatalogoPedido = { slug: string; nome: string; precoCentavos: nu
 /** O que o navegador manda: item existente pela posição no pedido salvo, ou item novo pelo slug do catálogo. Sem preço. */
 export type EntradaItem = { indice: number; quantidade: number } | { slug: string; quantidade: number };
 export type Edicao = { em: string; por: string; antesCentavos: number; depoisCentavos: number; mudancas: string[] };
-export type EntregaLigada = { status: string; temPedido: boolean };
+export type EntregaLigada = { status: string; temPedido: boolean; shareLink?: string | null };
 
 export const QTD_MIN = 1;
 export const QTD_MAX = 20;
@@ -216,12 +216,16 @@ export async function lerEntregasLigadas(db: Banco, ids: readonly string[]): Pro
     for (let i = 0; i < ids.length; i += 90) {
       const lote = ids.slice(i, i + 90);
       const { results } = await db
-        .prepare(`SELECT pre_venda_id, status, order_id FROM entrega_lalamove WHERE pre_venda_id IN (${lote.map(() => "?").join(", ")})`)
+        .prepare(`SELECT pre_venda_id, status, order_id, share_link FROM entrega_lalamove WHERE pre_venda_id IN (${lote.map(() => "?").join(", ")})`)
         .bind(...lote)
-        .all<{ pre_venda_id: string; status: string; order_id: string | null }>();
+        .all<{ pre_venda_id: string; status: string; order_id: string | null; share_link: string | null }>();
       for (const l of results) {
         const lista = mapa.get(l.pre_venda_id) ?? [];
-        lista.push({ status: String(l.status ?? ""), temPedido: Boolean(l.order_id) });
+        lista.push({
+          status: String(l.status ?? ""),
+          temPedido: Boolean(l.order_id),
+          shareLink: typeof l.share_link === "string" && l.share_link ? l.share_link : null,
+        });
         mapa.set(l.pre_venda_id, lista);
       }
     }

@@ -16,6 +16,8 @@ export default function PainelRecompra({ nivel = 1 }: { /** 1 = h1 (página pró
   const [carregando, setCarregando] = useState(true);
   const [salvando, setSalvando] = useState<string | null>(null);
   const [abertos, setAbertos] = useState<Set<string>>(new Set());
+  const [busca, setBusca] = useState("");
+  const [copiadoId, setCopiadoId] = useState<string | null>(null);
   const [erro, setErro] = useState("");
   const [aviso, setAviso] = useState("");
 
@@ -42,7 +44,33 @@ export default function PainelRecompra({ nivel = 1 }: { /** 1 = h1 (página pró
 
   useEffect(() => {
     const t = window.setTimeout(() => void carregar(), 0);
-    return () => window.clearTimeout(t);
+    async function copiar(chave: string, texto: string) {
+    try {
+      await navigator.clipboard.writeText(texto);
+      setCopiadoId(chave);
+      window.setTimeout(() => setCopiadoId((atual) => (atual === chave ? null : atual)), 2000);
+    } catch {
+      setErro("Não foi possível copiar automaticamente. Selecione o texto da mensagem.");
+    }
+  }
+
+  function abrirEMarcar(id: string, link: string) {
+    window.open(link, "_blank", "noopener,noreferrer");
+    setAbertos((s) => new Set(s).add(id));
+    void marcar(id, "enviado");
+  }
+
+  const termo = busca.trim().toLocaleLowerCase("pt-BR");
+  const filtrados = termo
+    ? lista.filter(
+        (c) =>
+          c.nome.toLocaleLowerCase("pt-BR").includes(termo) ||
+          c.telefone.includes(termo) ||
+          c.produtos.some((p) => p.toLocaleLowerCase("pt-BR").includes(termo)),
+      )
+    : lista;
+
+  return () => window.clearTimeout(t);
   }, [carregar]);
 
   async function marcar(id: string, acao: "enviado" | "optout") {
@@ -60,6 +88,32 @@ export default function PainelRecompra({ nivel = 1 }: { /** 1 = h1 (página pró
       setSalvando(null);
     }
   }
+
+  async function copiar(chave: string, texto: string) {
+    try {
+      await navigator.clipboard.writeText(texto);
+      setCopiadoId(chave);
+      window.setTimeout(() => setCopiadoId((atual) => (atual === chave ? null : atual)), 2000);
+    } catch {
+      setErro("Não foi possível copiar automaticamente. Selecione o texto da mensagem.");
+    }
+  }
+
+  function abrirEMarcar(id: string, link: string) {
+    window.open(link, "_blank", "noopener,noreferrer");
+    setAbertos((s) => new Set(s).add(id));
+    void marcar(id, "enviado");
+  }
+
+  const termo = busca.trim().toLocaleLowerCase("pt-BR");
+  const filtrados = termo
+    ? lista.filter(
+        (c) =>
+          c.nome.toLocaleLowerCase("pt-BR").includes(termo) ||
+          c.telefone.includes(termo) ||
+          c.produtos.some((p) => p.toLocaleLowerCase("pt-BR").includes(termo)),
+      )
+    : lista;
 
   return (
     <div className="pvendas-pagina precompra">
@@ -83,12 +137,18 @@ export default function PainelRecompra({ nivel = 1 }: { /** 1 = h1 (página pró
       </section>
 
       <section className="pvendas-lista" aria-labelledby="precompra-lista">
-        <h2 id="precompra-lista" className="precompra-titulo">Para lembrar</h2>
-        {carregando && lista.length === 0 ? <p className="pvendas-vazio">Carregando…</p> : lista.length === 0 ? (
-          <div className="pvendas-vazio"><strong>Ninguém para lembrar hoje.</strong><span>Entram aqui só clientes que marcaram a caixa de lembrete no site, uns 30 dias depois do pedido.</span></div>
+        <div className="pvendas-filtros precompra-cabeca-lista">
+          <h2 id="precompra-lista" className="precompra-titulo">Para lembrar ({filtrados.length})</h2>
+          <label className="pvendas-busca">
+            <span className="pvendas-sr">Buscar cliente ou produto</span>
+            <input type="search" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Nome, telefone ou produto" />
+          </label>
+        </div>
+        {carregando && lista.length === 0 ? <p className="pvendas-vazio">Carregando…</p> : filtrados.length === 0 ? (
+          <div className="pvendas-vazio"><strong>{lista.length ? "Nenhum cliente encontrado na busca." : "Ninguém para lembrar hoje."}</strong><span>{lista.length ? "Tente outro nome, telefone ou produto." : "Entram aqui só clientes que marcaram a caixa de lembrete no site, uns 30 dias depois do pedido."}</span></div>
         ) : (
           <div className="pvendas-cartoes">
-            {lista.map((c) => (
+            {filtrados.map((c) => (
               <article className="pvenda-card precompra-card" key={c.id}>
                 <header className="pvenda-topo">
                   <div><strong className="precompra-nome">{c.nome}</strong><span className="precompra-tel">{telefoneBonito(c.telefone)}</span></div>
@@ -99,6 +159,9 @@ export default function PainelRecompra({ nivel = 1 }: { /** 1 = h1 (página pró
                 <p className="precompra-msg">{c.mensagem}</p>
                 <div className="precompra-acoes">
                   <a className="precompra-whats" href={c.link} target="_blank" rel="noreferrer" onClick={() => setAbertos((s) => new Set(s).add(c.id))}>Abrir WhatsApp</a>
+                  <button type="button" className="precompra-combo" disabled={salvando === c.id} onClick={() => abrirEMarcar(c.id, c.link)}>Abrir e marcar enviado</button>
+                  <button type="button" className="precompra-copiar" onClick={() => void copiar(`msg-${c.id}`, c.mensagem)}>{copiadoId === `msg-${c.id}` ? "Copiada ✓" : "Copiar mensagem"}</button>
+                  <button type="button" className="precompra-copiar" onClick={() => void copiar(`kit-${c.id}`, `${c.mensagem}\n\nVeja também nossos kits prontos de higiene e cuidado diário: https://uniãofarmasabará.com.br/kits`)}>{copiadoId === `kit-${c.id}` ? "Copiada ✓" : "Copiar c/ link de Kits"}</button>
                   <button type="button" className="precompra-enviado" disabled={salvando === c.id} onClick={() => void marcar(c.id, "enviado")}>{abertos.has(c.id) ? "Marcar enviado ✓" : "Marcar enviado"}</button>
                   <button type="button" className="precompra-sair" disabled={salvando === c.id} onClick={() => void marcar(c.id, "optout")}>Não quer mais</button>
                 </div>

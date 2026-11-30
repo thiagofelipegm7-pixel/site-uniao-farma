@@ -9,7 +9,7 @@ import { itensElegiveisGoogle } from "./nacoes-unidas/produtos/google-shopping";
 import datasProdutos from "./nacoes-unidas/produtos/dados/datas-produtos.json";
 
 /** Data real da última alteração de cada produto (S-08), gerada por scripts/gerar-assets-catalogo.mjs. */
-const DATAS_PRODUTOS = datasProdutos as Record<string, [string, string]>;
+const DATAS_PRODUTOS = datasProdutos as unknown as Record<string, [string, string]>;
 
 /** Data do catálogo publicado (export do sistema da loja); sem data, a do departamento. */
 function dataDoCatalogo(): Date {

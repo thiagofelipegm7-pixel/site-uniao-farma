@@ -195,7 +195,7 @@ export async function chipsDaHome(): Promise<ItemChip[]> {
 /** Ofertas fixas da home com o preço do dia (do catálogo ou da lista de receita, já com o "por" do encarte vigente). */
 export function ofertasDaHome(now = new Date()): ItemOferta[] {
   const catalogo = carregarCatalogoNacoes();
-  const porNome = new Map((catalogo?.itens ?? []).map((item) => [chaveDeNome(item.nome), { ...item, receita: false as const }]));
+  const porNome = new Map((catalogo?.itens ?? []).map((item) => [chaveDeNome(item.nome), { ...item, receita: false as boolean }]));
   for (const item of carregarRestritos().receita) {
     const chave = chaveDeNome(item.nome);
     if (porNome.has(chave)) continue;
@@ -203,6 +203,7 @@ export function ofertasDaHome(now = new Date()): ItemOferta[] {
     porNome.set(chave, {
       nome: item.nome,
       lab: item.lab,
+      categoria: "Medicamentos",
       preco: item.preco,
       isMIP: false,
       esgotado: item.esgotado,
@@ -226,16 +227,18 @@ export function ofertasDaHome(now = new Date()): ItemOferta[] {
     const precoCentavos = typeof oferta.precoPorCentavos === "number"
       ? Math.min(precoCatalogoCentavos, oferta.precoPorCentavos)
       : precoCatalogoCentavos;
-    const ehLeve = typeof oferta.leveQuantidade === "number" && typeof oferta.levePrecoCentavos === "number";
+    const leveQtd = typeof oferta.leveQuantidade === "number" ? oferta.leveQuantidade : null;
+    const levePreco = typeof oferta.levePrecoCentavos === "number" ? oferta.levePrecoCentavos : null;
+    const ehLeve = leveQtd !== null && levePreco !== null;
     const precoAnteriorCentavos = !ehLeve && "precoAnteriorCentavos" in oferta && precoCentavos < oferta.precoAnteriorCentavos
       ? oferta.precoAnteriorCentavos
       : undefined;
     const descontoPct = precoAnteriorCentavos
       ? Math.round((1 - precoCentavos / precoAnteriorCentavos) * 100)
       : undefined;
-    const condicao = ehLeve ? textoLevePor(oferta.leveQuantidade, oferta.levePrecoCentavos) : undefined;
+    const condicao = ehLeve ? textoLevePor(leveQtd, levePreco) : undefined;
     const promocao = ehLeve
-      ? { faixas: [{ quantidade: oferta.leveQuantidade, precoUnitarioCentavos: Math.round(oferta.levePrecoCentavos / oferta.leveQuantidade) }] }
+      ? { faixas: [{ quantidade: leveQtd, precoUnitarioCentavos: Math.round(levePreco / leveQtd) }] }
       : undefined;
 
     return [{

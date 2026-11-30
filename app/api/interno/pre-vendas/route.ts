@@ -1,12 +1,14 @@
 import { banco } from "../../../estoque-fonte";
 import type { Banco as BancoCompleto } from "../../../nomes-corrigidos";
 import { garantirColunasRetirada } from "../../../retirada";
-import { linkRetiradaPronta } from "../../../expedicao";
+import { detectarAlertasFarmacia, linkRetiradaPronta, linkSaiuEntrega, normalizarChaveProduto } from "../../../expedicao";
 import { nomeDeExibicao } from "../../../nome-exibicao";
 import { acharPorSlug, carregarCatalogoNacoes, slugify } from "../../../nacoes-unidas/produtos/catalogo";
+import { carregarRestritos } from "../../../nacoes-unidas/produtos/receita";
 import {
   aplicarEdicao,
   avisoEntrega,
+  ENTREGA_DESCARTADA,
   garantirColunasEdicao,
   HISTORICO_MAX,
   lerEntregasLigadas,
@@ -49,6 +51,19 @@ type Banco = {
   exec(sql: string): Promise<unknown>;
   prepare(sql: string): Statement;
 };
+
+let chavesReceitaCache: Set<string> | null = null;
+function chavesReceitaMemo(): Set<string> {
+  if (chavesReceitaCache) return chavesReceitaCache;
+  const restritos = carregarRestritos();
+  const chaves = new Set<string>();
+  for (const item of [...restritos.receita, ...restritos.controlados]) {
+    chaves.add(normalizarChaveProduto(item.nome));
+    chaves.add(normalizarChaveProduto(nomeDeExibicao(item.nome)));
+  }
+  chavesReceitaCache = chaves;
+  return chaves;
+}
 
 async function prepararTabela(db: Banco) {
   await db.exec("CREATE TABLE IF NOT EXISTS pre_venda (id TEXT PRIMARY KEY, request_id TEXT NOT NULL UNIQUE, codigo TEXT NOT NULL, unidade TEXT NOT NULL, modo TEXT NOT NULL, itens_json TEXT NOT NULL, total_centavos INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'nova', criado_em TEXT NOT NULL, atualizado_em TEXT NOT NULL)");
@@ -116,6 +131,13 @@ export async function GET() {
     const linkRetirada = aberta && linha.modo === "retirar"
       ? linkRetiradaPronta(linha.aviso_telefone ?? null, { codigo: linha.codigo, unidade: linha.unidade })
       : null;
+    const shareLink = aberta && linha.modo === "casa"
+      ? ligadas.find((e) => !ENTREGA_DESCARTADA.has(e.status) && e.shareLink)?.shareLink ?? null
+      : null;
+    const linkSaida = aberta && linha.modo === "casa"
+      ? linkSaiuEntrega(linha.aviso_telefone ?? null, { codigo: linha.codigo, unidade: linha.unidade, shareLink })
+      : null;
+    const alertasFarmacia = detectarAlertasFarmacia(produtos, chavesReceitaMemo());
     return [{
       id: linha.id,
       codigo: linha.codigo,
@@ -132,6 +154,8 @@ export async function GET() {
       edicao: { bloqueio, aviso: bloqueio ? null : avisoEntrega(ligadas) },
       linkResumo,
       linkRetiradaPronta: linkRetirada,
+      linkSaiuEntrega: linkSaida,
+      alertasFarmacia,
       temWhatsapp: Boolean(linha.aviso_telefone),
       logistica: {
         etapa: ["pendente", "separando", "aguardando_cliente", "pronto", "em_entrega", "aguardando_retirada", "entregue", "retirado"].includes(logistica?.etapa ?? "") ? logistica!.etapa : "pendente",

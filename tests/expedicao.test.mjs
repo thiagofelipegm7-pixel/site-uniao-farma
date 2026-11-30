@@ -2,9 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   classificarSla,
+  detectarAlertasFarmacia,
   filtrarFilaExpedicao,
   gerarHtmlEtiquetaSacola,
   linkRetiradaPronta,
+  linkSaiuEntrega,
+  normalizarChaveProduto,
 } from "../app/expedicao.ts";
 
 test("classificarSla separa normal, atenção (30m+) e atrasado (45m+)", () => {
@@ -85,4 +88,34 @@ test("gerarHtmlEtiquetaSacola gera layout 80mm, escapa HTML e exibe flags e nota
   assert.ok(html.includes("Ana &lt;Balcão&gt;"));
   assert.ok(html.includes("Paracetamol &lt;Genérico&gt;"));
   assert.ok(html.includes("Entregar p/ &quot;João&quot; &amp; Maria"));
+});
+
+test("detectarAlertasFarmacia identifica receita/controlados e termolábeis", () => {
+  const chavesReceita = new Set([normalizarChaveProduto("Amoxicilina 500mg 21cps")]);
+  const alertas = detectarAlertasFarmacia(
+    [
+      { nome: "Amoxicilina 500mg 21cps" },
+      { nome: "Insulina Lantus SoloStar 100UI/ml" },
+      { nome: "Sabonete Líquido Neutro" },
+    ],
+    chavesReceita,
+  );
+  assert.equal(alertas.receita, true);
+  assert.equal(alertas.geladeira, true);
+  assert.deepEqual(alertas.itensReceita, ["Amoxicilina 500mg 21cps"]);
+  assert.deepEqual(alertas.itensGeladeira, ["Insulina Lantus SoloStar 100UI/ml"]);
+});
+
+test("linkSaiuEntrega gera wa.me com e sem shareLink", () => {
+  const comLink = linkSaiuEntrega("(31) 99988-7766", {
+    codigo: "UF-400",
+    unidade: "nacoes",
+    shareLink: "https://share.lalamove.com/abc",
+  });
+  assert.ok(comLink.startsWith("https://wa.me/5531999887766?text="));
+  assert.ok(decodeURIComponent(comLink).includes("https://share.lalamove.com/abc"));
+
+  const semLink = linkSaiuEntrega(null, { codigo: "UF-401", unidade: "itacolomi" });
+  assert.ok(semLink.startsWith("https://wa.me/?text="));
+  assert.ok(decodeURIComponent(semLink).includes("Itacolomi"));
 });

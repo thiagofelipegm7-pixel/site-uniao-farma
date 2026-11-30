@@ -150,6 +150,12 @@ export default function DepartamentosGaveta({ aberto, onFechar }: { aberto: bool
             <IconSetaDireita size={18} />
           </a>
         </li>
+        <li>
+          <a href="/kits" onClick={onFechar}>
+            <span>Kits e Leve Mais</span>
+            <IconSetaDireita size={18} />
+          </a>
+        </li>
         {DEPARTAMENTOS.map((item) => (
           <li key={item.id}>
             <button type="button" onClick={() => abrirSecao(item)}>
@@ -257,6 +263,12 @@ export default function DepartamentosGaveta({ aberto, onFechar }: { aberto: bool
             <li>
               <a href="/ofertas" onClick={onFechar}>
                 <span>Ver as ofertas da semana</span>
+                <IconSetaDireita size={18} />
+              </a>
+            </li>
+            <li>
+              <a href="/kits" onClick={onFechar}>
+                <span>Kits prontos e Leve Mais (não medicamentos)</span>
                 <IconSetaDireita size={18} />
               </a>
             </li>
