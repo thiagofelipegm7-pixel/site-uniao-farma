@@ -81,8 +81,8 @@ try {
         $clientes = Consulta $conn "SELECT ClienteID, Nome, '***' + RIGHT(REPLACE(REPLACE(REPLACE(ISNULL(CPF,''),'.',''),'-',''),' ',''), 2) AS CPFMascarado, Cidade, Estado, Telefone, Email, Ativo FROM dbo.View_WebDecisor_Cliente"
         $vendas = Consulta $conn "SELECT MovimentoID, ProdutoId, ClienteID, VendedorID, CupomID, Data, Qtde, ValorBruto, ValorLiquido, ValorCusto, VendaOuDevolucao FROM dbo.View_WebDecisor_Venda WHERE Data >= DATEADD(month, -$MesesVendas, GETDATE())"
         $sngpc = Consulta $conn "SELECT SNGPCID, ProdutoId, CupomID, '***' + RIGHT(REPLACE(ISNULL(CRM,''),' ',''), 2) AS CRMMascarado, TipoPrescricao, Descricao, QtdePrescricao, DataPrescricao FROM dbo.View_WebDecisor_VendaSNGPC"
-        # Produtos com custo (uso interno): todos, ativos e inativos.
-        $produtos = Consulta $conn "SELECT ProdutoID, Descricao, Codbarras, Unidade, Ativo, CustoUnitario, CustoMedio, ExtracaoFabricante_Nome AS Fabricante, ExtracaoProdutoGrupo_Descricao AS Grupo FROM dbo.View_WebDecisor_Produto"
+        # Produtos com custo (uso interno): só os ativos. Os ~63 mil inativos estouravam o limite do Worker (erro 1102).
+        $produtos = Consulta $conn "SELECT ProdutoID, Descricao, Codbarras, Unidade, Ativo, CustoUnitario, CustoMedio, ExtracaoFabricante_Nome AS Fabricante, ExtracaoProdutoGrupo_Descricao AS Grupo FROM dbo.View_WebDecisor_Produto WHERE Ativo = 1"
         # Compras dos ultimos 12 meses (mesmo periodo das vendas). Chave da NF-e fica de fora.
         $compras = Consulta $conn "SELECT NotaFiscalId, ProdutoID, FornecedorID, Data, Qtde, ValorBruto, ValorLiquido, ValorCusto, ValorST, ValorDespesa, CompraOuDevolucao, Status FROM dbo.View_WebDecisor_Compra WHERE Data >= DATEADD(month, -$MesesVendas, GETDATE())"
         $fornecedores = Consulta $conn "SELECT FornecedorID, NomeFantasia, RazaoSocial, CNPJ, Cidade, UF, Email, Ativo FROM dbo.View_WebDecisor_Fornecedor"

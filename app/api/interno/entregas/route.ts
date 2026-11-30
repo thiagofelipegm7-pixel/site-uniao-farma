@@ -1,5 +1,5 @@
 import { banco, segredo } from "../../../estoque-fonte";
-import { validarCepParaCotar } from "../../../area-entrega";
+import { bairrosOficiais, validarCepParaCotar, type OverrideTaxaBairro } from "../../../area-entrega";
 import { geocodificar, normalizarEndereco } from "../../../geocodificar";
 import {
   COLETA_LOJA,
@@ -64,20 +64,32 @@ type Linha = {
   share_link: string | null;
   sandbox: number;
   erro: string | null;
+  taxa_cliente_centavos: number | null;
+  ocorrencia: string | null;
+  ocorrencia_nota: string | null;
   criado_em: string;
   atualizado_em: string;
 };
+
+const OCORRENCIAS = new Set(["", "cliente_ausente", "endereco_incompleto", "recusa", "item_faltante", "outro"]);
 
 let tabelaPronta = false;
 
 async function prepararTabela(db: Banco) {
   if (tabelaPronta) return;
   // A tabela nasceu só para a Lalamove; o Uber usa a mesma, com a coluna provedor (linhas antigas ficam 'lalamove').
-  await db.exec("CREATE TABLE IF NOT EXISTS entrega_lalamove (id TEXT PRIMARY KEY, provedor TEXT NOT NULL DEFAULT 'lalamove', pre_venda_id TEXT, codigo TEXT, endereco TEXT NOT NULL, complemento TEXT, encontrado TEXT, lat REAL NOT NULL, lng REAL NOT NULL, quotation_id TEXT, stop_coleta TEXT, stop_entrega TEXT, preco_total TEXT, moeda TEXT, preco_json TEXT, distancia_m INTEGER, cotacao_expira_em TEXT, cliente_nome TEXT, cliente_telefone TEXT, order_id TEXT, status TEXT NOT NULL DEFAULT 'cotada', driver_id TEXT, driver_nome TEXT, driver_telefone TEXT, driver_placa TEXT, driver_veiculo TEXT, share_link TEXT, sandbox INTEGER NOT NULL DEFAULT 1, erro TEXT, criado_em TEXT NOT NULL, atualizado_em TEXT NOT NULL)");
+  await db.exec("CREATE TABLE IF NOT EXISTS entrega_lalamove (id TEXT PRIMARY KEY, provedor TEXT NOT NULL DEFAULT 'lalamove', pre_venda_id TEXT, codigo TEXT, endereco TEXT NOT NULL, complemento TEXT, encontrado TEXT, lat REAL NOT NULL, lng REAL NOT NULL, quotation_id TEXT, stop_coleta TEXT, stop_entrega TEXT, preco_total TEXT, moeda TEXT, preco_json TEXT, distancia_m INTEGER, cotacao_expira_em TEXT, cliente_nome TEXT, cliente_telefone TEXT, order_id TEXT, status TEXT NOT NULL DEFAULT 'cotada', driver_id TEXT, driver_nome TEXT, driver_telefone TEXT, driver_placa TEXT, driver_veiculo TEXT, share_link TEXT, sandbox INTEGER NOT NULL DEFAULT 1, erro TEXT, taxa_cliente_centavos INTEGER, ocorrencia TEXT, ocorrencia_nota TEXT, criado_em TEXT NOT NULL, atualizado_em TEXT NOT NULL)");
   await db.exec("CREATE INDEX IF NOT EXISTS entrega_lalamove_criado_em ON entrega_lalamove (criado_em DESC)");
+  await db.exec("CREATE TABLE IF NOT EXISTS entrega_taxas_bairro (bairro TEXT PRIMARY KEY, ativo INTEGER NOT NULL DEFAULT 1, taxa_centavos INTEGER NOT NULL, atualizado_em TEXT NOT NULL)");
   const { results } = await db.prepare("PRAGMA table_info(entrega_lalamove)").all<{ name: string }>();
   const colunas = new Set(results.map((c) => c.name));
-  for (const [coluna, tipo] of [["provedor", "TEXT NOT NULL DEFAULT 'lalamove'"], ["driver_veiculo", "TEXT"]] as const) {
+  for (const [coluna, tipo] of [
+    ["provedor", "TEXT NOT NULL DEFAULT 'lalamove'"],
+    ["driver_veiculo", "TEXT"],
+    ["taxa_cliente_centavos", "INTEGER"],
+    ["ocorrencia", "TEXT"],
+    ["ocorrencia_nota", "TEXT"],
+  ] as const) {
     if (colunas.has(coluna)) continue;
     try {
       await db.exec(`ALTER TABLE entrega_lalamove ADD COLUMN ${coluna} ${tipo}`);
@@ -87,6 +99,33 @@ async function prepararTabela(db: Banco) {
     }
   }
   tabelaPronta = true;
+}
+
+async function carregarOverridesTaxas(db: Banco): Promise<OverrideTaxaBairro[]> {
+  try {
+    const { results } = await db.prepare("SELECT bairro, ativo, taxa_centavos FROM entrega_taxas_bairro").all<{ bairro: string; ativo: number; taxa_centavos: number }>();
+    return results.map((r) => ({
+      bairro: r.bairro,
+      ativo: Boolean(r.ativo),
+      taxaCentavos: Number(r.taxa_centavos),
+    }));
+  } catch {
+    return [];
+  }
+}
+
+async function listarTaxasBairro(db: Banco): Promise<Array<OverrideTaxaBairro & { taxaPadraoCentavos: number }>> {
+  const overrides = await carregarOverridesTaxas(db);
+  const mapa = new Map(overrides.map((o) => [o.bairro, o]));
+  return bairrosOficiais().map((oficial) => {
+    const ov = mapa.get(oficial.bairro);
+    return {
+      bairro: oficial.bairro,
+      ativo: ov ? ov.ativo : true,
+      taxaCentavos: ov ? ov.taxaCentavos : oficial.taxaCentavos,
+      taxaPadraoCentavos: oficial.taxaCentavos,
+    };
+  });
 }
 
 function provedorDa(l: Linha): Provedor {
@@ -142,6 +181,9 @@ function publico(l: Linha) {
     shareLink: l.share_link,
     sandbox: Boolean(l.sandbox),
     erro: l.erro,
+    taxaClienteCentavos: typeof l.taxa_cliente_centavos === "number" ? l.taxa_cliente_centavos : null,
+    ocorrencia: l.ocorrencia ?? null,
+    ocorrenciaNota: l.ocorrencia_nota ?? null,
     criadoEm: l.criado_em,
     atualizadoEm: l.atualizado_em,
   };
@@ -210,7 +252,8 @@ export async function GET(request: Request) {
       preVenda = null;
     }
   }
-  return json({ ok: true, ...base, entregas: results.map(publico), preVenda });
+  const taxasBairro = await listarTaxasBairro(db);
+  return json({ ok: true, ...base, entregas: results.map(publico), preVenda, taxasBairro });
 }
 
 type Cotada = { provedor: Provedor; linha: Linha | null };
@@ -226,6 +269,7 @@ async function cotarCom(provedor: Provedor, db: Banco, p: {
   codigo: string | null;
   agora: string;
   cep: string;
+  taxaClienteCentavos: number;
 }): Promise<Cotada | FalhaProvedor> {
   const enderecoCompleto = p.complemento ? `${p.endereco} (${p.complemento})` : p.endereco;
   const id = crypto.randomUUID();
@@ -243,9 +287,9 @@ async function cotarCom(provedor: Provedor, db: Banco, p: {
       return { provedor, erro: j.erro, mensagem: j.mensagem, status: r.status };
     }
     const detalhe = { trajetoMin: cotacao.trajetoMin, modalidades: cotacao.modalidades, obs: cotacao.obs };
-    await db.prepare("INSERT INTO entrega_lalamove (id, provedor, pre_venda_id, codigo, endereco, complemento, encontrado, lat, lng, preco_total, moeda, preco_json, distancia_m, status, sandbox, criado_em, atualizado_em) VALUES (?, 'motoboysbh', ?, ?, ?, ?, ?, ?, ?, ?, 'BRL', ?, ?, 'cotada', ?, ?, ?)")
+    await db.prepare("INSERT INTO entrega_lalamove (id, provedor, pre_venda_id, codigo, endereco, complemento, encontrado, lat, lng, preco_total, moeda, preco_json, distancia_m, status, sandbox, taxa_cliente_centavos, criado_em, atualizado_em) VALUES (?, 'motoboysbh', ?, ?, ?, ?, ?, ?, ?, ?, 'BRL', ?, ?, 'cotada', ?, ?, ?, ?)")
       .bind(id, p.preVendaId, p.codigo, p.endereco, p.complemento || null, p.encontrado, p.lat, p.lng, cotacao.total, JSON.stringify(detalhe), cotacao.distanciaM,
-        modoTeste("motoboysbh") ? 1 : 0, p.agora, p.agora).run();
+        modoTeste("motoboysbh") ? 1 : 0, p.taxaClienteCentavos, p.agora, p.agora).run();
     return { provedor, linha: await buscar(db, id) };
   }
   if (provedor === "uber") {
@@ -262,9 +306,9 @@ async function cotarCom(provedor: Provedor, db: Banco, p: {
     }
     const preco = precoUber(cotacao.fee, cotacao.currency_type || cotacao.currency);
     const detalhe = { fee: cotacao.fee, currency: cotacao.currency_type || cotacao.currency, duration: cotacao.duration, pickup_duration: cotacao.pickup_duration, dropoff_eta: cotacao.dropoff_eta };
-    await db.prepare("INSERT INTO entrega_lalamove (id, provedor, pre_venda_id, codigo, endereco, complemento, encontrado, lat, lng, quotation_id, preco_total, moeda, preco_json, cotacao_expira_em, status, sandbox, criado_em, atualizado_em) VALUES (?, 'uber', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'cotada', ?, ?, ?)")
+    await db.prepare("INSERT INTO entrega_lalamove (id, provedor, pre_venda_id, codigo, endereco, complemento, encontrado, lat, lng, quotation_id, preco_total, moeda, preco_json, cotacao_expira_em, status, sandbox, taxa_cliente_centavos, criado_em, atualizado_em) VALUES (?, 'uber', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'cotada', ?, ?, ?, ?)")
       .bind(id, p.preVendaId, p.codigo, p.endereco, p.complemento || null, p.encontrado, p.lat, p.lng, cotacao.id, preco.total, preco.moeda, JSON.stringify(detalhe),
-        cotacao.expires ?? null, modoTeste("uber") ? 1 : 0, p.agora, p.agora).run();
+        cotacao.expires ?? null, modoTeste("uber") ? 1 : 0, p.taxaClienteCentavos, p.agora, p.agora).run();
     return { provedor, linha: await buscar(db, id) };
   }
   if (!lalamoveConfigurado()) return { provedor, erro: "nao_configurado", mensagem: mensagemErroLalamove("nao_configurado"), status: 503 };
@@ -278,10 +322,10 @@ async function cotarCom(provedor: Provedor, db: Banco, p: {
   }
   const preco = cotacao.priceBreakdown ?? {};
   const distancia = Number(cotacao.distance?.value);
-  await db.prepare("INSERT INTO entrega_lalamove (id, provedor, pre_venda_id, codigo, endereco, complemento, encontrado, lat, lng, quotation_id, stop_coleta, stop_entrega, preco_total, moeda, preco_json, distancia_m, cotacao_expira_em, status, sandbox, criado_em, atualizado_em) VALUES (?, 'lalamove', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'cotada', ?, ?, ?)")
+  await db.prepare("INSERT INTO entrega_lalamove (id, provedor, pre_venda_id, codigo, endereco, complemento, encontrado, lat, lng, quotation_id, stop_coleta, stop_entrega, preco_total, moeda, preco_json, distancia_m, cotacao_expira_em, status, sandbox, taxa_cliente_centavos, criado_em, atualizado_em) VALUES (?, 'lalamove', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'cotada', ?, ?, ?, ?)")
     .bind(id, p.preVendaId, p.codigo, p.endereco, p.complemento || null, p.encontrado, p.lat, p.lng, cotacao.quotationId, cotacao.stops[0].stopId, cotacao.stops[1].stopId,
       typeof preco.total === "string" ? preco.total : null, typeof preco.currency === "string" ? preco.currency : null, JSON.stringify(preco),
-      Number.isFinite(distancia) ? Math.round(distancia) : null, cotacao.expiresAt ?? null, lalamoveModoTeste() ? 1 : 0, p.agora, p.agora).run();
+      Number.isFinite(distancia) ? Math.round(distancia) : null, cotacao.expiresAt ?? null, lalamoveModoTeste() ? 1 : 0, p.taxaClienteCentavos, p.agora, p.agora).run();
   return { provedor, linha: await buscar(db, id) };
 }
 
@@ -302,11 +346,29 @@ export async function POST(request: Request) {
   await prepararTabela(db);
   const agora = new Date().toISOString();
 
+  if (acao === "salvar_taxa_bairro") {
+    const bairro = texto(corpo.bairro, 60);
+    const oficial = bairrosOficiais().find((b) => b.bairro === bairro);
+    if (!oficial) return falha("bairro_invalido", "Bairro não encontrado nas faixas atendidas.", 400);
+    const ativo = Boolean(corpo.ativo);
+    const taxaCentavos = Number(corpo.taxaCentavos);
+    if (!Number.isInteger(taxaCentavos) || taxaCentavos < 0 || taxaCentavos > 50_000) {
+      return falha("taxa_invalida", "Informe uma taxa válida entre R$ 0,00 e R$ 500,00.", 400);
+    }
+    await db
+      .prepare("INSERT INTO entrega_taxas_bairro (bairro, ativo, taxa_centavos, atualizado_em) VALUES (?, ?, ?, ?) ON CONFLICT(bairro) DO UPDATE SET ativo = excluded.ativo, taxa_centavos = excluded.taxa_centavos, atualizado_em = excluded.atualizado_em")
+      .bind(bairro, ativo ? 1 : 0, taxaCentavos, agora)
+      .run();
+    const taxasBairro = await listarTaxasBairro(db);
+    return json({ ok: true, taxasBairro });
+  }
+
   if (acao === "cotar") {
     const endereco = normalizarEndereco(texto(corpo.endereco, 300));
     const complemento = texto(corpo.complemento, 300);
     if (endereco.length < 6) return falha("endereco_invalido", "Informe o endereço do cliente (rua, número e bairro).", 400);
-    const area = validarCepParaCotar(texto(corpo.cep, 16), texto(corpo.bairroConfirmado, 40));
+    const overrides = await carregarOverridesTaxas(db);
+    const area = validarCepParaCotar(texto(corpo.cep, 16), texto(corpo.bairroConfirmado, 40), overrides);
     if (!area.ok) return falha(area.erro, area.mensagem, area.statusHttp);
     let lat = Number(corpo.lat);
     let lng = Number(corpo.lng);
@@ -325,7 +387,7 @@ export async function POST(request: Request) {
     const codigo = /^[A-Z0-9]{4}$/.test(texto(corpo.codigo, 4).toUpperCase()) ? texto(corpo.codigo, 4).toUpperCase() : null;
     const provedores: Provedor[] = pedido === "ambos" ? PROVEDORES.filter(configurado) : [pedido];
     const cep = texto(corpo.cep, 16).replace(/\D/g, "");
-    const resultados = await Promise.all(provedores.map((p) => cotarCom(p, db, { endereco, complemento, encontrado, lat, lng, preVendaId, codigo, agora, cep })));
+    const resultados = await Promise.all(provedores.map((p) => cotarCom(p, db, { endereco, complemento, encontrado, lat, lng, preVendaId, codigo, agora, cep, taxaClienteCentavos: area.taxaCentavos })));
     const cotacoes = resultados.filter((r): r is Cotada => "linha" in r && Boolean(r.linha)).map((r) => publico(r.linha as Linha));
     const falhas = resultados.filter((r): r is FalhaProvedor => "erro" in r);
     if (cotacoes.length === 0) {
@@ -340,6 +402,19 @@ export async function POST(request: Request) {
   if (!ID_VALIDO.test(id)) return falha("pedido_invalido", "Entrega inválida.", 400);
   const linha = await buscar(db, id);
   if (!linha) return falha("nao_encontrada", "Entrega não encontrada.", 404);
+
+  if (acao === "registrar_ocorrencia") {
+    const ocorrencia = texto(corpo.ocorrencia, 40);
+    if (!OCORRENCIAS.has(ocorrencia)) return falha("ocorrencia_invalida", "Tipo de ocorrência inválido.", 400);
+    const nota = texto(corpo.nota, 160);
+    await db
+      .prepare("UPDATE entrega_lalamove SET ocorrencia = ?, ocorrencia_nota = ?, atualizado_em = ? WHERE id = ?")
+      .bind(ocorrencia || null, ocorrencia && nota ? nota : null, agora, id)
+      .run();
+    const atualizada = await buscar(db, id);
+    return json({ ok: true, entrega: atualizada ? publico(atualizada) : null });
+  }
+
   const provedor = provedorDa(linha);
   if (!configurado(provedor)) return falha("nao_configurado", `Integração ${NOME_PROVEDOR[provedor]} não configurada.`, 503);
 

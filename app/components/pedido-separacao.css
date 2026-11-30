@@ -149,6 +149,9 @@
 .pvenda-sla { padding: 0.35rem 0.625rem; border-radius: 999px; font-size: 0.72rem; font-weight: 800; }
 .pvenda-sla-atencao { background: #fff2d6; color: #795100; }
 .pvenda-sla-atrasado { background: #fff1f0; color: #9e2824; }
+.pvenda-alerta { padding: 0.35rem 0.625rem; border-radius: 999px; font-size: 0.72rem; font-weight: 800; }
+.pvenda-alerta-receita { background: #fdecec; color: #8c1d18; }
+.pvenda-alerta-geladeira { background: #e6f2fb; color: #0d4b7a; }
 
 .pedido-separacao-topo-acoes { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.45rem; }
 .pedido-separar-tudo {

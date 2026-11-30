@@ -5,6 +5,9 @@ import { limparCrm } from "../app/whatsapp-crm-store";
 import { classificarBotIa, origemReferenciaIa } from "../app/seo-ia/telemetria-ia";
 import { CACHE_CONTROL_HTML_PUBLICO, decidirCacheBorda, respostaPodeSerGuardada } from "../app/seo-ia/cache-borda";
 
+type Fetcher = { fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> };
+type D1Database = Record<string, unknown>;
+
 interface Env {
   ASSETS: Fetcher;
   DB: D1Database;

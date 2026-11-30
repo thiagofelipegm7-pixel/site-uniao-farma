@@ -1,4 +1,24 @@
-# Configurar o webhook do WhatsApp Cloud API
+# Configurar o webhook do WhatsApp Business
+
+## 360dialog (inclui Coexistência)
+
+O CRM aceita webhooks de mensagens, ecos enviados pelo app do celular (`smb_message_echoes`), sincronização de contatos (`smb_app_state_sync`) e lotes de histórico quando o provedor os encaminhar. O envio de respostas usa `https://waba-v2.360dialog.io/messages` e a chave secreta do canal.
+
+No Cloudflare Worker, configure como secrets:
+
+- `WHATSAPP_PROVIDER=360dialog`
+- `WHATSAPP_360DIALOG_API_KEY_NACOES` com a API key do canal Nações Unidas (use variáveis equivalentes para outras unidades). `WHATSAPP_360DIALOG_API_KEY` pode ser usada quando houver apenas um canal.
+- `WHATSAPP_360DIALOG_WEBHOOK_SECRET` com um segredo aleatório longo, criado para este webhook.
+- `WHATSAPP_PHONE_ID_NACOES` com o Phone Number ID mostrado no 360dialog Hub.
+- `CRM_WHATSAPP_ENABLED=on`
+
+No 360dialog Hub, abra o canal da unidade, edite **Channel Webhook**, informe `https://xn--uniofarmasabar-8gbu.com.br/api/whatsapp/webhook` e configure o cabeçalho adicional `x-uniao-farma-webhook-secret` com o mesmo segredo. Se usar Multi-Webhook, adicione esse URL como destino e inclua o mesmo cabeçalho. Ative o envio dos eventos da conta e teste o webhook antes de conectar o número.
+
+Não envie a API key nem o segredo pelo CRM, GitHub ou chat. A API key é específica do canal. O webhook só aceita requisições com o cabeçalho secreto configurado.
+
+Para Coexistência, use no 360dialog o fluxo próprio **WhatsApp Business app / Coexistence**. O webhook de número recebe mensagens e ecos do celular depois que a URL estiver configurada. A documentação da 360dialog diz que clientes diretos podem precisar sincronizar/consultar o histórico pelo Hub; eventos históricos enviados ao webhook são importados sem marcar as conversas antigas como não lidas. A ativação pode desvincular dispositivos complementares do WhatsApp Business.
+
+## Meta Cloud API direta
 
 Use este passo a passo no painel da Meta. O endpoint público é:
 

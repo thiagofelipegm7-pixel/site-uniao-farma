@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Database, Megaphone, MessageCircle, Package, ShoppingCart, Truck, type LucideIcon } from "lucide-react";
+import { ClipboardList, Database, Megaphone, MessageCircle, Package, ShoppingCart, Truck, type LucideIcon } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { ITENS_NAV_INTERNO } from "../interno/itens-nav";
 import MarcaUniao from "../shop/MarcaUniao";
@@ -12,6 +12,7 @@ const ICONES: Record<(typeof ITENS_NAV_INTERNO)[number]["href"], LucideIcon> = {
   "/interno/fotos": Package,
   "/interno/publicidade": Megaphone,
   "/interno/vendas": ShoppingCart,
+  "/interno/separacao": ClipboardList,
   "/interno/entregas": Truck,
   "/interno/crm": MessageCircle,
   "/interno/webdecisor": Database,
@@ -28,6 +29,7 @@ export default function NavInterna() {
 
   useEffect(() => {
     try {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- restaura a preferência local após hidratar no navegador
       setRecolhida(window.localStorage.getItem(CHAVE_RECOLHIDA) === "1");
     } catch {
       // sem armazenamento: começa aberta

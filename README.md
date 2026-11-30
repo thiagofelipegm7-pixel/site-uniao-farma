@@ -103,11 +103,18 @@ cp .env.example .env
 
 Abra `/interno/crm` com o login da equipe. O painel reúne as conversas de Fátima, Nações Unidas e Itacolomi, com fila, status, histórico e notas internas.
 
-Para testar localmente, rode `node scripts/crm-demo.mjs` e abra [CRM de WhatsApp](http://localhost:4177/interno/crm). Entre com usuário `demo` e senha `uniao-demo-local`. A demonstração usa um D1 local separado em `.wrangler/crm-local`, com conversas fictícias e respostas simuladas.
+Para testar localmente, rode `node scripts/crm-demo.mjs` e abra [CRM de WhatsApp](http://localhost:4177/interno/crm). Entre com usuário `demo` e senha `uniao-demo-local`. Para testar transferências, o segundo login é `demo2` com senha `uniao-demo-local-2`. A demonstração usa um D1 local separado em `.wrangler/crm-local`, com conversas fictícias e respostas simuladas. Busque o pedido fictício de Nações Unidas pelo código `UF01`.
 
 Para ativar no Worker, configure o binding D1 `DB` com a migração existente de métricas em `drizzle/0000_vengeful_eternals.sql`, as variáveis da Meta acima e `CRM_WHATSAPP_ENABLED=on`. No aplicativo Meta, aponte o webhook para `/api/whatsapp/webhook` no domínio do site e assine o campo `messages`. O CRM recebe mensagens a partir da ativação. O painel `/interno/whatsapp` mostra quais configurações estão presentes.
 
 O painel envia texto livre até 24 horas depois da última mensagem do cliente. Os anexos recebidos aparecem pelo tipo de mídia. A fila exibe até 500 conversas recentes, e cada histórico exibe os 200 itens mais recentes. Mensagens anteriores a 90 dias e conversas sem atualização nesse período são removidas do CRM. As notas ficam visíveis à equipe no painel.
+
+- **Coexistência.** Com o número ativado pela Meta, assine também o campo `smb_message_echoes` no webhook do app. O CRM exibe as novas respostas do WhatsApp Business no histórico. O webhook de novas mensagens e o de respostas do celular usam o mesmo endpoint. [Guia da Meta](https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/onboarding-business-app-users/#step-3-mirror-new-whatsapp-business-app-messages)
+- **Responsável pela conversa.** Cadastre os logins individuais no segredo `STAFF_ACCOUNTS_JSON`, como uma lista de objetos com `usuario`, `nome`, `senha` individual de pelo menos 12 caracteres e `papel` (`atendente`, `gerente` ou `admin`). Atendentes respondem e organizam conversas. Gerentes e administradores também podem editar contatos e respostas rápidas e consultar desempenho e auditoria. A conta compartilhada existente permanece administradora. Cada pessoa entra com a própria conta. Use um `STAFF_SECRET` estável no Worker.
+- **Contatos e respostas rápidas.** Na aba **Clientes**, a gerência cadastra nome, WhatsApp, unidade e observações. Contatos sem histórico permanecem no cadastro, sem abrir uma conversa ou habilitar envio por conta própria. Na aba **Respostas rápidas**, gerentes editam os textos usados pela equipe. O atendente revisa a mensagem antes de enviar.
+- **Desempenho e auditoria.** Gerentes veem conversas movimentadas, mensagens recebidas e respondidas, encerramentos e tempo médio da primeira resposta nos últimos 7 ou 30 dias. A auditoria registra as ações feitas na conversa, com operador e horário, sem guardar o conteúdo enviado.
+- **Busca no histórico.** A busca localiza conversas por nome, telefone e texto das mensagens dentro da retenção do CRM.
+- **Fila e pedidos.** A fila começa nas conversas que precisam de resposta, das mais antigas para as mais recentes. Marcar como lida não muda essa prioridade. Use os estados **Aguardando cliente** e **Aguardando loja** e vincule pré-vendas pelo código de quatro caracteres da mesma unidade.
 
 ### Variáveis Públicas de Rastreamento e SEO (Cliente)
 - `NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION`: Token de verificação do Google Search Console.

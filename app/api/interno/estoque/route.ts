@@ -26,10 +26,13 @@ export async function GET() {
       pc,
       dia: atual.dia,
       geradoEm: atual.geradoEm,
+      contatoEm: atual.contatoEm,
       diasRegistrados: hist?.diasRegistrados ?? 0,
       semBanco: !db,
       totais: { esgotado: alertas.filter((a) => a.tipo === "esgotado").length, acabando: alertas.filter((a) => a.tipo === "acabando").length, baixo: alertas.filter((a) => a.tipo === "baixo").length, parado: alertas.filter((a) => a.tipo === "parado").length },
-      alertas: alertas.slice(0, 300),
+      // O cliente pagina por categoria. Não cortar a lista inteira aqui: os alertas
+      // de ruptura vinham primeiro e escondiam todos os itens baixos e acabando.
+      alertas,
       resumo: resumoWhatsApp(alertas, dataBr(atual.dia)),
     },
     { headers: SEM_CACHE },

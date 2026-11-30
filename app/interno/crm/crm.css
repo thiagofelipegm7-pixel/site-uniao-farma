@@ -3,6 +3,137 @@
 @media(max-width:720px){.crm-page{padding:19px 12px 20px}.crm-header{align-items:flex-start;margin-bottom:17px}.crm-header h1{font-size:23px}.crm-subtitle{max-width:330px;font-size:11px;line-height:1.5}.crm-header-actions{gap:0}.crm-agent{padding:5px;border:0;background:transparent}.crm-agent>span:nth-child(2),.crm-online,.crm-header-actions>.crm-icon-button{display:none}.crm-agent-avatar{width:32px;height:32px}.crm-stats{grid-template-columns:1fr 1fr;gap:8px;margin-bottom:11px}.crm-stat{min-height:59px;padding:10px}.crm-stat-icon{width:31px;height:31px}.crm-stat small{font-size:9px}.crm-stat strong{font-size:16px}.crm-workspace{position:relative;display:block;height:calc(100dvh - 245px);min-height:460px;max-height:750px;border-radius:11px}.crm-inbox,.crm-thread{position:absolute;inset:0;width:100%;height:100%;transition:transform .2s ease}.crm-inbox{border:0}.crm-thread{transform:translateX(100%);z-index:2}.crm-workspace.show-chat .crm-thread{transform:translateX(0)}.crm-thread-header{min-height:62px;padding:9px 12px}.crm-back{display:grid;place-items:center;width:28px;height:32px;padding:0}.crm-contact-heading h2{font-size:12px}.crm-whatsapp-link{padding:7px;font-size:0}.crm-whatsapp-link svg{width:17px;height:17px}.crm-contact-strip{padding:8px 12px}.crm-messages{padding:13px}.crm-composer-area{padding:9px}.crm-window-closed{flex-wrap:wrap}.crm-window-closed>div{min-width:65%}.crm-inbox-heading{padding:15px}.crm-conversation{padding:13px 15px}.crm-filters{padding-left:12px}}
 @media(max-width:390px){.crm-whatsapp-link{display:none}.crm-contact-strip{font-size:9px}.crm-window-closed a{font-size:8px}.crm-composer-foot{font-size:8px}}
 @media(prefers-reduced-motion:reduce){.crm-inbox,.crm-thread{transition:none}}
+
+.crm-main-tabs{display:flex;gap:6px;overflow-x:auto;margin:0 0 14px;padding:0 0 6px;border-bottom:1px solid var(--crm-line);scrollbar-width:thin}
+.crm-main-tabs button{flex:none;padding:8px 12px;border:0;border-radius:7px;background:transparent;color:#75847d;font:inherit;font-size:12px;cursor:pointer}
+.crm-main-tabs button[aria-current=page]{background:#eaf5f1;color:#147c66;font-weight:750}
+.crm-manage{min-height:480px;padding:22px;background:#fff;border:1px solid var(--crm-line);border-radius:14px}
+.crm-manage-heading{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:18px}
+.crm-manage-heading h2{margin:0;color:#263c33;font-size:19px}
+.crm-manage-heading p{margin:5px 0 0;color:#89968f;font-size:12px}
+.crm-manage-heading select{min-height:38px;padding:0 10px;border:1px solid var(--crm-line);border-radius:7px;background:white;color:var(--crm-ink);font:inherit}
+.crm-manage .crm-search{width:min(360px,100%);margin:0}
+.crm-manage-form{padding:16px;margin-bottom:17px;border:1px solid var(--crm-line);border-radius:10px;background:#fbfdfc}
+.crm-manage-form h3{margin:0 0 12px;font-size:13px}
+.crm-manage-fields{display:grid;grid-template-columns:repeat(3,minmax(130px,1fr));gap:10px}
+.crm-manage-fields label{display:flex;flex-direction:column;gap:5px;color:#65766e;font-size:11px;font-weight:650}
+.crm-manage-fields label.wide{grid-column:span 2}
+.crm-manage-fields input,.crm-manage-fields select,.crm-manage-fields textarea{width:100%;min-height:38px;padding:8px 9px;border:1px solid #e2eae6;border-radius:7px;background:#fff;color:#34483f;font:inherit;font-size:12px}
+.crm-manage-fields textarea{resize:vertical}
+.crm-manage-form>button,.crm-contact-card-actions button,.crm-reply-list article>button{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:7px 10px;border:1px solid #dce8e2;border-radius:7px;background:white;color:#247b64;font:inherit;font-size:11px;font-weight:650;cursor:pointer}
+.crm-manage-form>button{margin-top:10px;background:#eaf5f1}
+.crm-manage-form button:disabled{opacity:.55;cursor:not-allowed}
+.crm-manage-warning,.crm-manage-error,.crm-manage-notice{padding:9px 11px;border-radius:7px;font-size:11px}
+.crm-manage-warning{background:#fff7e8;color:#8c6426}.crm-manage-warning button{border:0;background:transparent;color:#167d67;text-decoration:underline;cursor:pointer}
+.crm-manage-error{background:#fff2ef;color:#a34437}.crm-manage-notice{background:#eaf7f0;color:#23765e}
+.crm-contact-list,.crm-reply-list,.crm-audit-list{display:flex;flex-direction:column;gap:8px}
+.crm-contact-card,.crm-reply-list article,.crm-audit-list article{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:13px;border:1px solid #edf1ef;border-radius:9px;background:#fff}
+.crm-contact-card>div:first-child,.crm-reply-list article>div{display:flex;min-width:0;flex-direction:column;gap:4px}
+.crm-contact-card strong,.crm-reply-list strong,.crm-audit-list strong{color:#34483f;font-size:12px}
+.crm-contact-card span,.crm-audit-list small{color:#8a9790;font-size:10px}
+.crm-contact-card p,.crm-reply-list p{margin:3px 0 0;color:#728078;font-size:11px;line-height:1.5;white-space:pre-wrap}
+.crm-contact-card-actions{display:flex;flex:none;gap:6px}
+.crm-manage-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+.crm-manage-kpi{display:flex;min-height:120px;flex-direction:column;gap:8px;padding:16px;border:1px solid var(--crm-line);border-radius:10px;background:#fcfdfc}
+.crm-manage-kpi span,.crm-manage-kpi small{color:#829088;font-size:11px}.crm-manage-kpi strong{color:#1e6f5b;font-size:25px}
+.crm-manage-footnote{display:flex;align-items:center;gap:6px;margin-top:14px;color:#84928b;font-size:11px}
+.crm-audit-list article{align-items:center}.crm-audit-list article>span{color:#8a9790;font-size:10px}.crm-audit-list article>strong{margin-right:auto;text-transform:capitalize}.crm-manage-empty{display:flex;align-items:center;justify-content:center;gap:8px;min-height:100px;color:#8a9790;font-size:12px}
+@media(max-width:720px){.crm-manage{padding:14px;min-height:calc(100dvh - 170px)}.crm-manage-heading{align-items:flex-start;flex-direction:column}.crm-manage .crm-search{width:100%}.crm-manage-fields{grid-template-columns:1fr 1fr}.crm-manage-fields label.wide{grid-column:span 2}.crm-contact-card{flex-direction:column}.crm-contact-card-actions{width:100%}.crm-contact-card-actions button{flex:1;justify-content:center}.crm-audit-list article{align-items:flex-start;flex-direction:column;gap:5px}}
+
+.crm-filtros-equipe,
+.crm-acoes-responsavel,
+.crm-conversa-atalhos {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.crm-filtros-equipe { padding: 4px 12px 8px; }
+.crm-filtros-equipe > select { min-width: 0; flex: 1 1 100px; }
+.crm-contact-strip { gap: 7px; flex-wrap: wrap; }
+.crm-acoes-responsavel { margin-left: auto; }
+.crm-conversa-atalhos { margin-bottom: 6px; }
+.crm-conversa-atalhos button { flex: 1 0 auto; }
+.crm-conversa-atalhos button,
+.crm-pedido button,
+.crm-acoes-responsavel button,
+.crm-acoes-responsavel select,
+.crm-filtros-equipe select,
+.crm-pedido input {
+  min-height: 34px;
+  padding: 5px 8px;
+  border: 1px solid var(--crm-line);
+  border-radius: 6px;
+  color: var(--crm-ink);
+  background: #fff;
+  font: inherit;
+  font-size: 12px;
+}
+.crm-conversa-atalhos button,
+.crm-pedido button,
+.crm-acoes-responsavel button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  cursor: pointer;
+}
+.crm-conversa-atalhos button:hover:not(:disabled),
+.crm-conversa-atalhos button[aria-pressed='true'],
+.crm-conversa-atalhos button[aria-expanded='true'],
+.crm-pedido button:hover:not(:disabled),
+.crm-acoes-responsavel button:hover:not(:disabled) { background: var(--crm-soft); }
+.crm-conversa-atalhos button:disabled,
+.crm-pedido button:disabled,
+.crm-acoes-responsavel button:disabled { cursor: default; opacity: .6; }
+.crm-resumo-fila { color: var(--crm-ink); font-size: 11px; }
+.crm-pill.aguardando_loja { background: #fff5dc; color: #694905; }
+.crm-pedido,
+.crm-pedido-resumo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 9px;
+  padding: 7px 9px;
+  margin-bottom: 6px;
+  background: var(--crm-soft);
+  border: 1px solid var(--crm-line);
+  border-radius: 6px;
+  font-size: 12px;
+}
+.crm-pedido { max-height: 155px; overflow: auto; }
+.crm-pedido form, .crm-pedido li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.crm-pedido input { width: 100px; }
+.crm-pedido ul { width: 100%; margin: 0; padding: 0; list-style: none; }
+.crm-pedido li { justify-content: space-between; margin: 5px 0; }
+.crm-pedido p { margin: 0; }
+.crm-respostas-rapidas { margin: 3px 0; }
+.crm-respostas-rapidas summary {
+  display: list-item;
+  width: fit-content;
+  padding: 4px 0;
+  color: var(--crm-ink);
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.crm-messages { min-height: 100px; }
+
+@media(max-width:720px) {
+  .crm-conversa-atalhos button, .crm-pedido button, .crm-acoes-responsavel button,
+  .crm-acoes-responsavel select, .crm-filtros-equipe select { min-height: 44px; }
+  .crm-conversa-atalhos { flex-wrap: nowrap; }
+  .crm-conversa-atalhos button { flex: 1 1 0; min-width: 0; padding-inline: 4px; font-size: 11px; }
+  .crm-conversa-atalhos button svg { flex: 0 0 13px; }
+  .crm-filtros-equipe { flex-wrap: nowrap; }
+  .crm-contact-strip { font-size: 11px; }
+  .crm-acoes-responsavel { flex: 1 1 100%; flex-wrap: nowrap; }
+  .crm-acoes-responsavel select { min-width: 0; flex: 1; }
+  .crm-page:has(.show-chat) .crm-stats { display: none; }
+  .crm-workspace.show-chat { height: calc(100dvh - 154px); min-height: 490px; max-height: none; }
+  .crm-thread.show-chat { overflow: auto; }
+}
 .crm-note-composer{display:flex;flex-direction:column;gap:7px;margin-top:8px;padding:8px;border:1px solid #eee5ce;border-radius:8px;background:#fffaf0}.crm-note-composer textarea{width:100%;resize:vertical;padding:7px;border:1px solid #eee7d9;border-radius:6px;background:#fff;color:#45534a;font:inherit;font-size:10px}.crm-note-composer>div{display:flex;align-items:center;justify-content:flex-end;gap:8px;color:#9b8a67;font-size:9px}.crm-note-composer button{display:grid;place-items:center;min-height:25px;padding:0 8px;border:0;border-radius:5px;background:#eee5ce;color:#6e5c36;font:inherit;font-size:9px;cursor:pointer}.crm-note-composer button:disabled{opacity:.55;cursor:default}.crm-note-composer button[aria-label="Cancelar nota"]{padding:0 5px;background:transparent}
 .crm-clear-filter{margin-top:4px;padding:6px 11px;border:1px solid #d7ece3;border-radius:7px;background:#eaf5f1;color:#147c66;font:inherit;font-size:10px;font-weight:700;cursor:pointer}
 .crm-health-note{margin:0 0 6px;color:#7b8983;font-size:9px;line-height:1.4}

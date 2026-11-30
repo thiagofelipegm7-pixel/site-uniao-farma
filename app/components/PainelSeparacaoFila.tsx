@@ -147,6 +147,8 @@ export default function PainelSeparacaoFila() {
                 <time dateTime={pedido.criadoEm}>{dataHora(pedido.criadoEm)}{agora > 0 ? ` · há ${sla.minutos} min` : ""}</time>
               </div>
               <div className="pvenda-topo-selos">
+                {pedido.alertasFarmacia?.receita ? <span className="pvenda-alerta pvenda-alerta-receita">Receita / Controlado</span> : null}
+                {pedido.alertasFarmacia?.geladeira ? <span className="pvenda-alerta pvenda-alerta-geladeira">Geladeira / Termolábil</span> : null}
                 {agora > 0 && sla.nivel !== "normal" ? (
                   <span className={`pvenda-sla pvenda-sla-${sla.nivel}`}>
                     {sla.nivel === "atrasado" ? `Atrasado (${sla.minutos}m)` : `Atenção (${sla.minutos}m)`}
@@ -168,6 +170,8 @@ export default function PainelSeparacaoFila() {
               totalCentavos={pedido.totalCentavos}
               criadoEm={pedido.criadoEm}
               linkRetiradaPronta={pedido.linkRetiradaPronta}
+              linkSaiuEntrega={pedido.linkSaiuEntrega}
+              alertasFarmacia={pedido.alertasFarmacia}
               itensPedido={pedido.itens}
               logistica={pedido.logistica}
               onSalvo={carregar}

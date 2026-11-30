@@ -4,10 +4,10 @@ import "./novos-componentes.css";
 
 /** Só termos de higiene, bebê e cuidado diário — nenhum princípio ativo. */
 const kits = [
-  { nome: "Kit Bebê", itens: "fralda,lenço umedecido", emoji: "👶" },
-  { nome: "Kit Higiene", itens: "sabonete,shampoo,creme dental", emoji: "🧴" },
-  { nome: "Kit Cuidado diário", itens: "desodorante,protetor solar", emoji: "☀️" },
-  { nome: "Kit Casa", itens: "papel higiênico,álcool em gel", emoji: "🏠" },
+  { nome: "Kit Bebê", id: "cuidado-infantil", emoji: "👶" },
+  { nome: "Kit Higiene", id: "higiene-diaria", emoji: "🧴" },
+  { nome: "Kit Pele", id: "protecao-pele", emoji: "☀️" },
+  { nome: "Kit Bucal", id: "cuidado-bucal", emoji: "🪥" },
 ];
 
 export default function SugestaoKit() {
@@ -18,7 +18,7 @@ export default function SugestaoKit() {
         {kits.map((k) => (
           <a
             key={k.nome}
-            href={`/nacoes-unidas/produtos?q=${encodeURIComponent(k.itens)}`}
+            href={`/kits#${k.id}`}
             style={{
               padding: "0.85rem",
               background: "var(--color-neutral-100, #f1f3f2)",

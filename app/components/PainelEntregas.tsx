@@ -2,7 +2,7 @@
 import "./entregas-direcao.css";
 
 import { useCallback, useEffect, useState } from "react";
-import { consultarCep, formatarCep, formatarTaxaCentavos, soDigitosCep } from "../area-entrega";
+import { consultarCep, formatarCep, formatarTaxaCentavos, soDigitosCep, type OverrideTaxaBairro } from "../area-entrega";
 import "./entregas.css";
 
 type Provedor = "lalamove" | "uber" | "motoboysbh";
@@ -32,15 +32,20 @@ type Entrega = {
   entregador: Entregador | null;
   shareLink: string | null;
   sandbox: boolean;
+  taxaClienteCentavos?: number | null;
+  ocorrencia?: string | null;
+  ocorrenciaNota?: string | null;
   criadoEm: string;
   atualizadoEm: string;
 };
+type TaxaBairro = OverrideTaxaBairro & { taxaPadraoCentavos: number };
 type InfoProvedor = { configurado: boolean; sandbox: boolean; chamadaManual?: boolean };
 type Estado = {
   provedores: Record<Provedor, InfoProvedor>;
   coleta: { nome: string; endereco: string } | null;
   entregas: Entrega[];
   preVenda: { id: string; codigo: string; modo: string } | null;
+  taxasBairro?: TaxaBairro[];
 };
 
 // Situações da Lalamove em MAIÚSCULAS e do Uber Direct em minúsculas: não se misturam.
@@ -76,6 +81,14 @@ const DESLIGADA: Record<Provedor, string> = {
   lalamove: "Os botões da Lalamove ficam desligados até a chave da Lalamove ser cadastrada no servidor.",
   uber: "O Uber fica desligado até as credenciais do Uber Direct serem cadastradas no servidor.",
   motoboysbh: "A Motoboys BH fica desligada até o token e o código de cliente da API serem cadastrados no servidor.",
+};
+const OCORRENCIA_ROTULO: Record<string, string> = {
+  "": "Sem ocorrência",
+  cliente_ausente: "Cliente ausente",
+  endereco_incompleto: "Endereço incompleto",
+  recusa: "Recusa na entrega",
+  item_faltante: "Item faltante",
+  outro: "Outro motivo",
 };
 const SELO_TESTE: Record<Provedor, string> = { lalamove: "LALAMOVE: MODO TESTE (sandbox)", uber: "UBER: MODO TESTE", motoboysbh: "MOTOBOYS BH: MODO TESTE" };
 const SELO_PRODUCAO: Record<Provedor, string> = { lalamove: "LALAMOVE: PRODUÇÃO", uber: "UBER DIRECT: PRODUÇÃO", motoboysbh: "MOTOBOYS BH: COTAÇÃO REAL" };
@@ -198,6 +211,8 @@ export default function PainelEntregas() {
   const [erro, setErro] = useState("");
   const [aviso, setAviso] = useState("");
   const [agora, setAgora] = useState(0);
+  const [ocorrenciasEdit, setOcorrenciasEdit] = useState<Record<string, { tipo: string; nota: string }>>({});
+  const [taxasEdit, setTaxasEdit] = useState<Record<string, { ativo: boolean; valorReais: string }>>({});
 
   const carregar = useCallback(async () => {
     try {
@@ -213,7 +228,14 @@ export default function PainelEntregas() {
         uber: dados.provedores?.uber ?? SEM_PROVEDOR,
         motoboysbh: dados.provedores?.motoboysbh ?? SEM_PROVEDOR,
       };
-      setEstado({ provedores, coleta: dados.coleta ?? null, entregas: dados.entregas ?? [], preVenda: dados.preVenda ?? null });
+      setEstado({ provedores, coleta: dados.coleta ?? null, entregas: dados.entregas ?? [], preVenda: dados.preVenda ?? null, taxasBairro: dados.taxasBairro ?? [] });
+      if (Array.isArray(dados.taxasBairro)) {
+        const mapa: Record<string, { ativo: boolean; valorReais: string }> = {};
+        for (const t of dados.taxasBairro) {
+          mapa[t.bairro] = { ativo: t.ativo, valorReais: (t.taxaCentavos / 100).toFixed(2).replace(".", ",") };
+        }
+        setTaxasEdit(mapa);
+      }
       setErroCarga(dados.ok ? "" : dados.erro === "sem_banco" ? "O banco não está disponível agora. A lista de entregas não carregou." : "Não foi possível carregar as entregas.");
     } catch {
       setErroCarga("Não foi possível carregar agora. Confira a conexão e tente de novo.");
@@ -245,7 +267,7 @@ export default function PainelEntregas() {
   const padrao: Escolha = ambosConfigurados ? "ambos" : ligados[0] ?? "lalamove";
   const escolhaAtual: Escolha = escolha && (escolha === "ambos" ? ambosConfigurados : info(escolha).configurado) ? escolha : padrao;
   const podeCotar = escolhaAtual === "ambos" ? ambosConfigurados : info(escolhaAtual).configurado;
-  const area = consultarCep(cep);
+  const area = consultarCep(cep, estado?.taxasBairro);
   const cepLiberado =
     area.status === "atendida" || (area.status === "ambigua" && area.bairros.includes(bairroConfirmado));
   const preVenda = estado?.preVenda ?? null;
@@ -317,6 +339,37 @@ export default function PainelEntregas() {
   const testes = PROVEDORES.filter((p) => info(p).configurado && info(p).sandbox);
   const producao = PROVEDORES.filter((p) => info(p).configurado && !info(p).sandbox);
   const manual = cotacao ? provedorDe(cotacao) === "motoboysbh" || Boolean(info(provedorDe(cotacao)).chamadaManual) : false;
+
+  const entregasComparaveis = (estado?.entregas ?? []).filter(
+    (e) => typeof e.taxaClienteCentavos === "number" && e.precoTotal && Number.isFinite(Number(e.precoTotal)),
+  );
+  const totalCobradoCentavos = entregasComparaveis.reduce((s, e) => s + (e.taxaClienteCentavos ?? 0), 0);
+  const totalPagoCentavos = entregasComparaveis.reduce((s, e) => s + Math.round(Number(e.precoTotal) * 100), 0);
+  const diferencaFreteCentavos = totalCobradoCentavos - totalPagoCentavos;
+
+  const salvarOcorrencia = (ent: Entrega) =>
+    executar(`ocorrencia-${ent.id}`, async () => {
+      const atual = ocorrenciasEdit[ent.id] ?? { tipo: ent.ocorrencia ?? "", nota: ent.ocorrenciaNota ?? "" };
+      const dados = await enviar({ acao: "registrar_ocorrencia", id: ent.id, ocorrencia: atual.tipo, nota: atual.nota });
+      setEstado((e) => (e ? { ...e, entregas: e.entregas.map((x) => (x.id === ent.id ? dados.entrega : x)) } : e));
+      setAviso(atual.tipo ? "Ocorrência registrada." : "Ocorrência removida.");
+    });
+
+  const salvarTaxaBairro = (bairro: string) =>
+    executar(`taxa-${bairro}`, async () => {
+      const ed = taxasEdit[bairro];
+      if (!ed) return;
+      const num = Number(ed.valorReais.replace(",", "."));
+      if (!Number.isFinite(num) || num < 0) throw new Error("Informe um valor de taxa válido em reais.");
+      const taxaCentavos = Math.round(num * 100);
+      const dados = (await enviar({ acao: "salvar_taxa_bairro", bairro, ativo: ed.ativo, taxaCentavos })) as {
+        taxasBairro?: TaxaBairro[];
+      };
+      if (Array.isArray(dados.taxasBairro)) {
+        setEstado((e) => (e ? { ...e, taxasBairro: dados.taxasBairro } : e));
+      }
+      setAviso(`Taxa de ${bairro} atualizada.`);
+    });
 
   return (
     <div className="entregas-pagina">
@@ -481,6 +534,53 @@ export default function PainelEntregas() {
             <h2 id="ent-lista">Entregas chamadas</h2>
             <button type="button" className="entregas-link" onClick={() => void carregar()} disabled={ocupado !== null}>Recarregar</button>
           </div>
+          {entregasComparaveis.length > 0 ? (
+            <div className="entregas-resumo-frete" role="status">
+              <span><strong>Cobrado dos clientes:</strong> {formatarTaxaCentavos(totalCobradoCentavos)}</span>
+              <span><strong>Pago aos entregadores:</strong> {formatarTaxaCentavos(totalPagoCentavos)}</span>
+              <span className={diferencaFreteCentavos < 0 ? "entregas-frete-negativo" : "entregas-frete-positivo"}>
+                <strong>Saldo de frete ({entregasComparaveis.length}):</strong> {diferencaFreteCentavos >= 0 ? "+" : "−"}{formatarTaxaCentavos(Math.abs(diferencaFreteCentavos))}
+              </span>
+            </div>
+          ) : null}
+          {estado?.taxasBairro?.length ? (
+            <details className="entregas-taxas-painel">
+              <summary>Taxas e bairros atendidos ({estado.taxasBairro.filter((b) => b.ativo).length}/{estado.taxasBairro.length} ativos)</summary>
+              <div className="entregas-taxas-lista">
+                {estado.taxasBairro.map((tb) => {
+                  const ed = taxasEdit[tb.bairro] ?? { ativo: tb.ativo, valorReais: (tb.taxaCentavos / 100).toFixed(2).replace(".", ",") };
+                  return (
+                    <div key={tb.bairro} className="entregas-taxa-linha">
+                      <label className="entregas-taxa-ativo">
+                        <input
+                          type="checkbox"
+                          checked={ed.ativo}
+                          onChange={(e) => setTaxasEdit((prev) => ({ ...prev, [tb.bairro]: { ...ed, ativo: e.target.checked } }))}
+                        />
+                        <span>{tb.bairro}</span>
+                      </label>
+                      <label className="entregas-taxa-valor">
+                        <span>R$</span>
+                        <input
+                          value={ed.valorReais}
+                          inputMode="decimal"
+                          onChange={(e) => setTaxasEdit((prev) => ({ ...prev, [tb.bairro]: { ...ed, valorReais: e.target.value } }))}
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        className="entregas-botao entregas-botao-claro"
+                        disabled={ocupado !== null}
+                        onClick={() => void salvarTaxaBairro(tb.bairro)}
+                      >
+                        {ocupado === `taxa-${tb.bairro}` ? "Salvando…" : "Salvar"}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </details>
+          ) : null}
           {!estado ? <p className="entregas-vazio">Carregando…</p> : estado.entregas.length === 0 ? (
             <p className="entregas-vazio">Nenhuma entrega chamada ainda.</p>
           ) : (
@@ -503,7 +603,7 @@ export default function PainelEntregas() {
                     <p className="entregas-end">{ent.endereco}{ent.complemento ? ` (${ent.complemento})` : ""}</p>
                     <dl>
                       <div><dt>Pedido {CURTO[p]}</dt><dd>{ent.orderId}{ent.sandbox ? " · teste" : ""}</dd></div>
-                      <div><dt>Preço</dt><dd>{preco(ent.precoTotal, ent.moeda)}</dd></div>
+                      <div><dt>Frete pago</dt><dd>{preco(ent.precoTotal, ent.moeda)}{typeof ent.taxaClienteCentavos === "number" ? ` (cliente: ${formatarTaxaCentavos(ent.taxaClienteCentavos)})` : ""}</dd></div>
                       <div>
                         <dt>Entregador</dt>
                         <dd>
@@ -519,6 +619,41 @@ export default function PainelEntregas() {
                       </div>
                       <div><dt>Atualizado</dt><dd>{dataHora(ent.atualizadoEm)}</dd></div>
                     </dl>
+                    <details className="entregas-ocorrencia-painel">
+                      <summary>
+                        {ent.ocorrencia ? `Ocorrência: ${OCORRENCIA_ROTULO[ent.ocorrencia] ?? ent.ocorrencia}` : "Registrar ocorrência / reentrega"}
+                      </summary>
+                      <div className="entregas-ocorrencia-form">
+                        <select
+                          value={(ocorrenciasEdit[ent.id] ?? { tipo: ent.ocorrencia ?? "", nota: ent.ocorrenciaNota ?? "" }).tipo}
+                          onChange={(e) => {
+                            const atual = ocorrenciasEdit[ent.id] ?? { tipo: ent.ocorrencia ?? "", nota: ent.ocorrenciaNota ?? "" };
+                            setOcorrenciasEdit((prev) => ({ ...prev, [ent.id]: { ...atual, tipo: e.target.value } }));
+                          }}
+                        >
+                          {Object.entries(OCORRENCIA_ROTULO).map(([valor, rotulo]) => (
+                            <option key={valor} value={valor}>{rotulo}</option>
+                          ))}
+                        </select>
+                        <input
+                          maxLength={160}
+                          placeholder="Detalhe opcional (ex.: reagendado p/ 16h)"
+                          value={(ocorrenciasEdit[ent.id] ?? { tipo: ent.ocorrencia ?? "", nota: ent.ocorrenciaNota ?? "" }).nota}
+                          onChange={(e) => {
+                            const atual = ocorrenciasEdit[ent.id] ?? { tipo: ent.ocorrencia ?? "", nota: ent.ocorrenciaNota ?? "" };
+                            setOcorrenciasEdit((prev) => ({ ...prev, [ent.id]: { ...atual, nota: e.target.value } }));
+                          }}
+                        />
+                        <button
+                          type="button"
+                          className="entregas-botao entregas-botao-claro"
+                          disabled={ocupado !== null}
+                          onClick={() => void salvarOcorrencia(ent)}
+                        >
+                          {ocupado === `ocorrencia-${ent.id}` ? "Salvando…" : "Salvar ocorrência"}
+                        </button>
+                      </div>
+                    </details>
                     <footer>
                       {ent.shareLink ? <a className="entregas-link" href={ent.shareLink} target="_blank" rel="noreferrer">{p === "uber" ? "Acompanhar no Uber" : p === "motoboysbh" ? "Acompanhar na Motoboys BH" : "Acompanhar na Lalamove"}</a> : null}
                       <span className="entregas-acoes">

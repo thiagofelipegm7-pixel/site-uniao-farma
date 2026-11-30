@@ -4,6 +4,8 @@
 .entregas-eyebrow { margin: 0 0 0.4rem; color: #10857f; font-size: 0.75rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
 .entregas-lead { max-width: 46rem; margin: 0.5rem 0 0; color: #52636e; font-size: 0.9375rem; line-height: 1.5; }
 .entregas-teste { flex: none; padding: 0.45rem 0.8rem; border: 2px solid #b26a00; border-radius: 999px; background: #fff4dc; color: #7a4600; font-size: 0.75rem; font-weight: 900; letter-spacing: 0.04em; }
+.entregas-producao { flex: none; padding: 0.45rem 0.8rem; border: 2px solid #b42318; border-radius: 999px; background: #fff1f0; color: #9e2824; font-size: 0.75rem; font-weight: 900; letter-spacing: 0.04em; }
+.entregas-nota-producao { background: #fff1f0; color: #9e2824; font-weight: 700; }
 .entregas-nota, .entregas-erro, .entregas-aviso, .entregas-pv { margin: 0 0 1rem; padding: 0.75rem 1rem; border-radius: 12px; font-size: 0.875rem; line-height: 1.45; }
 .entregas-nota { background: #eff7f5; color: #42545d; }
 .entregas-erro { background: #fff1f0; color: #9e2824; }
@@ -111,3 +113,50 @@
 .entregas-form .entregas-area-bairros label { display: inline-flex; align-items: center; gap: 0.4rem; min-height: 2.5rem; padding: 0 0.85rem; border: 1px solid #e0c48a; border-radius: 999px; background: #fffdf6; font-size: 0.875rem; font-weight: 700; color: #7a4600; cursor: pointer; }
 .entregas-form .entregas-area-bairros label:has(input:checked) { border-color: #b26a00; background: #ffe9b8; }
 .entregas-form .entregas-area-bairros input { width: auto; min-height: 0; margin: 0; accent-color: #b26a00; }
+
+.entregas-atalho-fila { margin: 0.55rem 0 0; font-size: 0.85rem; font-weight: 700; }
+.entregas-atalho-fila a { color: #10857f; text-decoration: none; }
+.entregas-atalho-fila a:hover { text-decoration: underline; }
+
+.entregas-resumo-frete {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem 1.25rem;
+  margin-bottom: 0.9rem;
+  padding: 0.75rem 0.9rem;
+  border-radius: 10px;
+  background: #f6f9f8;
+  font-size: 0.82rem;
+}
+.entregas-frete-negativo { color: #9e2824; }
+.entregas-frete-positivo { color: #1d5d33; }
+
+.entregas-taxas-painel {
+  margin-bottom: 1rem;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid #dce7e4;
+  border-radius: 10px;
+  background: #f8fbfa;
+  font-size: 0.82rem;
+}
+.entregas-taxas-painel summary { cursor: pointer; font-weight: 800; color: #263744; }
+.entregas-taxas-lista { display: grid; gap: 0.55rem; margin-top: 0.75rem; }
+.entregas-taxa-linha { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
+.entregas-taxa-ativo { display: inline-flex; align-items: center; gap: 0.45rem; flex: 1 1 11rem; font-weight: 700; cursor: pointer; }
+.entregas-taxa-valor { display: inline-flex; align-items: center; gap: 0.35rem; font-weight: 700; }
+.entregas-taxa-valor input { width: 5rem; min-height: 2.5rem; padding: 0.25rem 0.5rem; border: 1px solid #d7e0de; border-radius: 8px; font: inherit; }
+
+.entregas-ocorrencia-painel { margin-top: 0.65rem; padding-top: 0.55rem; border-top: 1px dashed #e3eae8; font-size: 0.8rem; }
+.entregas-ocorrencia-painel summary { cursor: pointer; font-weight: 700; color: #52636e; }
+.entregas-ocorrencia-form { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.55rem; }
+.entregas-ocorrencia-form select,
+.entregas-ocorrencia-form input {
+  min-height: 2.5rem;
+  padding: 0.3rem 0.55rem;
+  border: 1px solid #d7e0de;
+  border-radius: 8px;
+  background: #fff;
+  font: inherit;
+  font-size: 0.8rem;
+}
+.entregas-ocorrencia-form input { flex: 1 1 12rem; }

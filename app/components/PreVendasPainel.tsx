@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import PedidoEditor from "./PedidoEditor";
+import type { AlertasFarmacia } from "../expedicao";
 import { UNITS, WHATSAPP_SLA } from "../site-config";
 import { getUnitOpenStatus } from "../unit-hours";
 import "./pre-vendas.css";
@@ -25,6 +26,8 @@ export type PreVendaOperacional = {
   edicao?: { bloqueio: string | null; aviso: string | null };
   linkResumo?: string | null;
   linkRetiradaPronta?: string | null;
+  linkSaiuEntrega?: string | null;
+  alertasFarmacia?: AlertasFarmacia;
   temWhatsapp?: boolean;
   logistica: {
     etapa: "pendente" | "separando" | "aguardando_cliente" | "pronto" | "em_entrega" | "aguardando_retirada" | "entregue" | "retirado";

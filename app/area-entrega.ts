@@ -62,8 +62,29 @@ export function formatarTaxaCentavos(centavos: number): string {
   return (centavos / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 }
 
-/** Taxa oficial do bairro em site-config. Não inventa valor. */
-export function taxaOficialDoBairro(bairro: string): number | null {
+export type OverrideTaxaBairro = { bairro: string; ativo: boolean; taxaCentavos: number };
+
+/** Lista todos os bairros atendidos pelas faixas oficiais com a taxa padrão de site-config. */
+export function bairrosOficiais(): Array<{ bairro: string; taxaCentavos: number }> {
+  const vistos = new Set<string>();
+  const lista: Array<{ bairro: string; taxaCentavos: number }> = [];
+  for (const faixa of FAIXAS) {
+    for (const bairro of faixa.bairros) {
+      if (vistos.has(bairro)) continue;
+      vistos.add(bairro);
+      const taxa = taxaOficialDoBairro(bairro);
+      if (taxa !== null) lista.push({ bairro, taxaCentavos: taxa });
+    }
+  }
+  return lista;
+}
+
+/** Taxa oficial do bairro em site-config, com suporte opcional a override do painel interno. */
+export function taxaOficialDoBairro(bairro: string, overrides?: readonly OverrideTaxaBairro[]): number | null {
+  const override = overrides?.find((o) => o.bairro === bairro);
+  if (override) {
+    return override.ativo ? override.taxaCentavos : null;
+  }
   for (const unit of UNITS) {
     const taxa = unit.deliveryFees?.[bairro];
     if (taxa !== undefined) return taxa;
@@ -71,17 +92,17 @@ export function taxaOficialDoBairro(bairro: string): number | null {
   return null;
 }
 
-function taxasDos(bairros: readonly string[]): Record<string, number> | null {
+function taxasDos(bairros: readonly string[], overrides?: readonly OverrideTaxaBairro[]): Record<string, number> | null {
   const taxas: Record<string, number> = {};
   for (const bairro of bairros) {
-    const taxa = taxaOficialDoBairro(bairro);
-    if (taxa == null) return null;
+    const taxa = taxaOficialDoBairro(bairro, overrides);
+    if (taxa == null) continue;
     taxas[bairro] = taxa;
   }
-  return taxas;
+  return Object.keys(taxas).length ? taxas : null;
 }
 
-export function consultarCep(valor: string): AreaEntrega {
+export function consultarCep(valor: string, overrides?: readonly OverrideTaxaBairro[]): AreaEntrega {
   const digitos = soDigitosCep(valor);
   if (!digitos) return { status: "vazio" };
   if (digitos.length < 8) return { status: "incompleto", digitos };
@@ -90,18 +111,19 @@ export function consultarCep(valor: string): AreaEntrega {
   if (confirmar) return { status: "confirmar", local: confirmar };
   const faixa = FAIXAS.find((f) => n >= f.de && n <= f.ate);
   if (!faixa) return { status: "fora" };
-  const taxas = taxasDos(faixa.bairros);
+  const taxas = taxasDos(faixa.bairros, overrides);
   if (!taxas) return { status: "fora" };
+  const bairrosAtivos = Object.keys(taxas);
   const distintas = [...new Set(Object.values(taxas))];
   if (distintas.length > 1) {
-    return { status: "ambigua", bairros: [...faixa.bairros], taxasCentavos: taxas };
+    return { status: "ambigua", bairros: bairrosAtivos, taxasCentavos: taxas };
   }
-  return { status: "atendida", bairros: [...faixa.bairros], taxaCentavos: distintas[0] };
+  return { status: "atendida", bairros: bairrosAtivos, taxaCentavos: distintas[0] };
 }
 
 /** Valida o CEP (e o bairro, quando a faixa é compartilhada) antes de cotar no painel. */
-export function validarCepParaCotar(cepBruto: string, bairroConfirmado?: string): CepParaCotar {
-  const area = consultarCep(cepBruto);
+export function validarCepParaCotar(cepBruto: string, bairroConfirmado?: string, overrides?: readonly OverrideTaxaBairro[]): CepParaCotar {
+  const area = consultarCep(cepBruto, overrides);
   const cep = soDigitosCep(cepBruto);
   if (area.status === "vazio" || area.status === "incompleto") {
     return { ok: false, erro: "cep_invalido", mensagem: "Informe o CEP completo do cliente, com 8 dígitos.", statusHttp: 400 };
