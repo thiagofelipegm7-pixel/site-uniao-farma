@@ -1,0 +1,19 @@
+/* Painel interno do WebDecisor: cartões, abas, busca e tabelas. Só dentro de /interno. */
+.wd-painel { display: grid; gap: 18px; }
+.wd-painel h1 { font-size: clamp(1.6rem, 3vw, 2.2rem); letter-spacing: -.02em; }
+.wd-kicker { font-size: .75rem; letter-spacing: .12em; text-transform: uppercase; font-weight: 700; margin-bottom: 6px; }
+.wd-meta { color: #3d3a33; font-size: .92rem; }
+.wd-erro { color: #111; background: #ff8a8a; border: 2px solid #111; border-radius: 14px; padding: 10px 14px; font-weight: 600; }
+.wd-abas { display: flex; flex-wrap: wrap; gap: 8px; }
+.wd-aba { min-height: 46px; padding: 6px 18px; border: 3px solid #111; border-radius: 999px; background: #fff; font-weight: 600; box-shadow: 3px 3px 0 #111; }
+.wd-aba[aria-pressed="true"] { background: #ffd60a; }
+.wd-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; }
+.wd-card { display: grid; gap: 6px; padding: 16px; border: 3px solid #111; border-radius: 20px; background: #fff; box-shadow: 4px 4px 0 #111; }
+.wd-card span { font-size: .85rem; color: #3d3a33; }
+.wd-card strong { font-size: 1.6rem; font-weight: 700; }
+.wd-busca { display: grid; gap: 6px; font-weight: 600; }
+.wd-busca input { min-height: 48px; padding: 0 14px; border: 3px solid #111; border-radius: 999px; font: inherit; }
+.wd-tabela-wrap { overflow-x: auto; border: 3px solid #111; border-radius: 16px; background: #fff; margin-top: 10px; }
+.wd-tabela { width: 100%; border-collapse: collapse; font-size: .92rem; }
+.wd-tabela th, .wd-tabela td { padding: 10px 12px; text-align: left; border-bottom: 2px solid #111; white-space: nowrap; }
+.wd-tabela th { background: #ffd60a; }
