@@ -22,6 +22,7 @@ type Pacote = {
   fornecedores?: Array<Record<string, unknown>>;
   vendedores?: Array<Record<string, unknown>>;
   lojas?: Array<Record<string, unknown>>;
+  codigos?: Array<Record<string, unknown>>;
 };
 
 const globalCache = globalThis as unknown as { __ufWdInterno?: { savedAt: number; pacote: Pacote } };
@@ -63,7 +64,13 @@ export async function GET() {
   const r = await lerPacote();
   if ("erro" in r) return NextResponse.json({ error: r.erro }, { status: r.status });
   const { pacote } = r;
-  const totalVendas = pacote.vendas.reduce((soma, v) => soma + Number(v.ValorLiquido ?? 0), 0);
+  // Devolução (D) desconta da venda (V): o valor líquido do período é venda menos devolução.
+  const sinal = (v: Record<string, unknown>) => (v.VendaOuDevolucao === "D" ? -1 : 1);
+  const totalVendas = pacote.vendas.reduce((soma, v) => soma + sinal(v) * Number(v.ValorLiquido ?? 0), 0);
+  const identificadas = pacote.vendas.filter((v) => Number(v.ClienteID ?? 0) > 0).length;
+  // Consumidor final (código 0) entra como cliente padrão, para os relatórios não tratarem como vazio.
+  const consumidorFinal = { ClienteID: 0, Nome: "Consumidor final", CPFMascarado: null, Cidade: null, Estado: null, Telefone: null, Email: null, Ativo: 1 };
+  const clientesComPadrao = pacote.clientes.some((c) => Number(c.ClienteID) === 0) ? pacote.clientes : [consumidorFinal, ...pacote.clientes];
   return NextResponse.json({
     loja: pacote.loja,
     geradoEm: pacote.geradoEm,
@@ -72,6 +79,8 @@ export async function GET() {
       clientes: pacote.clientes.length,
       clientesAtivos: pacote.clientes.filter((c) => c.Ativo === 1 || c.Ativo === true).length,
       vendas: pacote.vendas.length,
+      vendasIdentificadas: identificadas,
+      devolucoes: pacote.vendas.filter((v) => v.VendaOuDevolucao === "D").length,
       valorVendas: totalVendas,
       compras: (pacote.compras ?? []).length,
       produtos: (pacote.produtos ?? []).length,
@@ -79,10 +88,18 @@ export async function GET() {
       vendedores: (pacote.vendedores ?? []).length,
       sngpc: pacote.sngpc.length,
     },
-    clientes: pacote.clientes,
+    clientes: clientesComPadrao,
     vendas: pacote.vendas.slice(-500).reverse(),
     sngpc: pacote.sngpc,
-    produtos: pacote.produtos ?? [],
+    // Todos os códigos de barras de cada produto, separados por vírgula. Reposição e margem usam o ProdutoID.
+    produtos: (() => {
+      const porProduto = new Map<string, string[]>();
+      for (const c of pacote.codigos ?? []) {
+        const id = String(c.ProdutoID);
+        porProduto.set(id, [...(porProduto.get(id) ?? []), String(c.Identificador)]);
+      }
+      return (pacote.produtos ?? []).map((p) => ({ ...p, Codigos: (porProduto.get(String(p.ProdutoID)) ?? []).join(", ") || null }));
+    })(),
     compras: (pacote.compras ?? []).slice(-500).reverse(),
     fornecedores: pacote.fornecedores ?? [],
     vendedores: pacote.vendedores ?? [],

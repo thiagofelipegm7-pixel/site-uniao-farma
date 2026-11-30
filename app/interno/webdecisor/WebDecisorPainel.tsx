@@ -134,7 +134,7 @@ export default function WebDecisorPainel() {
       )}
       {aba === "produtos" && (
         <Tabela rotulo="Produtos" linhas={dados.produtos} colunas={[
-          ["ProdutoID", "Nº"], ["Descricao", "Descrição"], ["Codbarras", "Código de barras"], ["Fabricante", "Fabricante"],
+          ["ProdutoID", "Nº"], ["Descricao", "Descrição"], ["Codigos", "Códigos de barras (todos)"], ["Fabricante", "Fabricante"],
           ["Grupo", "Grupo"], ["Categoria", "Categoria"], ["Laboratorio", "Laboratório"], ["PrincipioAtivo", "Princípio ativo"],
           ["EstoqueMinimo", "Estoque mínimo"], ["Ativo", "Situação", (v) => (v === 1 || v === true ? "Ativo" : "Inativo")],
           ["CustoUnitario", "Custo unitário", moeda], ["CustoMedio", "Custo médio", moeda],
