@@ -158,14 +158,14 @@ export function filtrarLeveMaisNaoMedicamentos(
 
   for (const promo of promocoes) {
     const item = porSlug.get(promo.slug);
-    if (!item || !ehPermitidoEmKit(item) || item.preco <= 0 || !promo.faixas.length) continue;
+    if (!item || !ehPermitidoEmKit(item) || item.preco <= 0 || !(promo.faixas?.length)) continue;
     saida.push({
       slug: promo.slug,
       nome: nomeDeExibicao(item.nome),
       categoria: item.categoria,
       precoUnitarioBaseCentavos: Math.round(item.preco * 100),
       foto: fotoDoProduto(item.nome) ?? null,
-      faixas: promo.faixas,
+      faixas: promo.faixas ?? [],
     });
   }
 

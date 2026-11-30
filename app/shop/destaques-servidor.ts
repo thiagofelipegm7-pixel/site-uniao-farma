@@ -207,6 +207,7 @@ export function ofertasDaHome(now = new Date()): ItemOferta[] {
       isMIP: false,
       esgotado: item.esgotado,
       restam: item.restam,
+      categoria: "Medicamentos",
       receita: true,
     });
   }
