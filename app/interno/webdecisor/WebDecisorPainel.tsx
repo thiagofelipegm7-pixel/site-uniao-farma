@@ -16,9 +16,12 @@ type Dados = {
   fornecedores: Linha[];
   vendedores: Linha[];
   lojas?: Linha[];
+  papel?: "admin" | "gerente" | "atendente";
+  permissoes?: Permissoes;
   periodos?: Array<Totais & { id: string; nome: string; inicio: string }>;
   mensal?: Array<Totais & { mes: string; rotulo: string }>;
 };
+type Permissoes = { custo: boolean; dadosPessoais: boolean; funcionarios: boolean; sngpc: boolean; compras: boolean };
 type Totais = { vendas: number; devolucoes: number; valorLiquido: number; cmv: number; margem: number; quantidade: number };
 type Aba = "resumo" | "clientes" | "vendas" | "compras" | "produtos" | "fornecedores" | "vendedores" | "lojas" | "sngpc";
 type Coluna = { chave: string; nome: string; formata?: (v: unknown) => string; numero?: boolean };
@@ -213,6 +216,12 @@ export default function WebDecisorPainel() {
           <p className="wd-kicker">Dados internos · acesso restrito</p>
           <h1>WebDecisor</h1>
           <p className="wd-meta">Último envio do PC: {DATA(dados.recebidoEm)}. Vendas e compras: últimos 12 meses.</p>
+          {dados.papel && (
+            <p className="wd-meta" role="note">
+              Seu acesso: <strong>{dados.papel}</strong>.
+              {dados.papel !== "admin" && " Algumas informações ficam restritas a outros perfis (custo, dados pessoais, funcionários e SNGPC)."}
+            </p>
+          )}
         </div>
       </header>
 

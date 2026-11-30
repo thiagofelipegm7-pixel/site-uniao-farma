@@ -1,28 +1,31 @@
 import { env } from "cloudflare:workers";
-import { NextResponse } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
+import { STAFF_COOKIE, papelStaff, usuarioDaSessaoStaff, type PapelStaff } from "../../../staff-auth";
 
 /**
- * Dados internos do WebDecisor (clientes, vendas dos últimos 12 meses, SNGPC).
+ * Dados internos do WebDecisor (clientes, vendas, compras, produtos, SNGPC, lojas).
  * Protegido pelo middleware de /api/interno (login da equipe). O token de leitura fica só no servidor.
+ * O corte por papel acontece AQUI, antes de enviar: o navegador nunca recebe o que o papel não pode ver.
  * Cache de 5 minutos na memória do servidor para não baixar o pacote a cada tela aberta.
  */
 
 const WORKER = (process.env.WEBDECISOR_WORKER_URL || "https://dmaster-catalogo.thiagofelipegm7.workers.dev").replace(/\/$/, "");
 const CACHE_MS = 5 * 60 * 1000;
 
+type Linha = Record<string, unknown>;
 type Pacote = {
   loja: string;
   geradoEm: string | null;
   recebidoEm: string;
-  clientes: Array<Record<string, unknown>>;
-  vendas: Array<Record<string, unknown>>;
-  sngpc: Array<Record<string, unknown>>;
-  produtos?: Array<Record<string, unknown>>;
-  compras?: Array<Record<string, unknown>>;
-  fornecedores?: Array<Record<string, unknown>>;
-  vendedores?: Array<Record<string, unknown>>;
-  lojas?: Array<Record<string, unknown>>;
-  codigos?: Array<Record<string, unknown>>;
+  clientes: Linha[];
+  vendas: Linha[];
+  sngpc: Linha[];
+  produtos?: Linha[];
+  compras?: Linha[];
+  fornecedores?: Linha[];
+  vendedores?: Linha[];
+  lojas?: Linha[];
+  codigos?: Linha[];
 };
 
 const globalCache = globalThis as unknown as { __ufWdInterno?: { savedAt: number; pacote: Pacote } };
@@ -60,12 +63,41 @@ async function lerPacote(): Promise<{ pacote: Pacote } | { erro: string; status:
   }
 }
 
-export async function GET() {
+/**
+ * Quem pode ver o quê. Admin vê tudo. Gerente não vê custo, CPF, dados de funcionário nem SNGPC.
+ * Atendente vê só o necessário para atender: clientes sem dados pessoais, produtos e vendas sem custo.
+ */
+function permissoes(papel: PapelStaff) {
+  return {
+    custo: papel === "admin",
+    dadosPessoais: papel === "admin",
+    funcionarios: papel === "admin",
+    sngpc: papel === "admin",
+    compras: papel !== "atendente",
+  };
+}
+
+/** Remove de cada linha os campos que o papel não pode ver. */
+function semCampos(linhas: Linha[], campos: string[]): Linha[] {
+  return linhas.map((l) => {
+    const copia = { ...l };
+    for (const c of campos) delete copia[c];
+    return copia;
+  });
+}
+
+export async function GET(request: NextRequest) {
+  const usuario = await usuarioDaSessaoStaff(request.cookies.get(STAFF_COOKIE)?.value);
+  if (!usuario) return NextResponse.json({ error: "sessão expirada" }, { status: 401 });
+  const papel = papelStaff(usuario);
+  const pode = permissoes(papel);
+
   const r = await lerPacote();
   if ("erro" in r) return NextResponse.json({ error: r.erro }, { status: r.status });
   const { pacote } = r;
+
   // Devolução (D) desconta da venda (V): o valor líquido do período é venda menos devolução.
-  const sinal = (v: Record<string, unknown>) => (v.VendaOuDevolucao === "D" ? -1 : 1);
+  const sinal = (v: Linha) => (v.VendaOuDevolucao === "D" ? -1 : 1);
   const totalVendas = pacote.vendas.reduce((soma, v) => soma + sinal(v) * Number(v.ValorLiquido ?? 0), 0);
   const identificadas = pacote.vendas.filter((v) => Number(v.ClienteID ?? 0) > 0).length;
   // Consumidor final (código 0) entra como cliente padrão, para os relatórios não tratarem como vazio.
@@ -74,12 +106,9 @@ export async function GET() {
 
   // Totais por período (mês atual, 3, 6 e 12 meses) e série mensal dos últimos 12 meses, sobre todas as vendas do envio.
   const hoje = new Date();
-  const dataDaVenda = (v: Record<string, unknown>) => String(v.Data ?? "").slice(0, 10);
-  const inicioDe = (meses: number) => {
-    const d = new Date(hoje.getFullYear(), hoje.getMonth() - meses, hoje.getDate());
-    return d.toISOString().slice(0, 10);
-  };
-  const totais = (linhas: Array<Record<string, unknown>>) => {
+  const dataDaVenda = (v: Linha) => String(v.Data ?? "").slice(0, 10);
+  const inicioDe = (meses: number) => new Date(hoje.getFullYear(), hoje.getMonth() - meses, hoje.getDate()).toISOString().slice(0, 10);
+  const totais = (linhas: Linha[]) => {
     let valor = 0, cmv = 0, qtde = 0, devolucoes = 0, vendas = 0;
     for (const v of linhas) {
       const s = sinal(v);
@@ -105,9 +134,29 @@ export async function GET() {
   }
   const mensal = meses.map((m) => ({ ...m, ...totais(pacote.vendas.filter((v) => dataDaVenda(v).slice(0, 7) === m.mes)) }));
 
+  // Produtos com todos os códigos de barras (sem principal). Reposição e margem usam o ProdutoID.
+  const porProduto = new Map<string, string[]>();
+  for (const c of pacote.codigos ?? []) {
+    const id = String(c.ProdutoID);
+    porProduto.set(id, [...(porProduto.get(id) ?? []), String(c.Identificador)]);
+  }
+  const produtos = (pacote.produtos ?? []).map((p) => ({ ...p, Codigos: (porProduto.get(String(p.ProdutoID)) ?? []).join(", ") || null }));
+
+  // Corte por papel.
+  const clientesVisiveis = pode.dadosPessoais
+    ? clientesComPadrao
+    : semCampos(clientesComPadrao, ["CPFMascarado", "DataNascimento", "Sexo", "Endereco", "Telefone", "Email"]);
+  const vendasVisiveis = semCampos(pacote.vendas.slice(-500).reverse(), pode.custo ? [] : ["ValorCusto", "CMV"]);
+  const compras = pode.compras ? (pacote.compras ?? []).slice(-500).reverse() : [];
+  const produtosVisiveis = pode.custo ? produtos : semCampos(produtos, ["CustoUnitario", "CustoMedio"]);
+  const periodosVisiveis = pode.custo ? periodos : periodos.map(({ cmv, margem, ...resto }) => resto);
+  const mensalVisivel = pode.custo ? mensal : mensal.map(({ cmv, margem, ...resto }) => resto);
+
   return NextResponse.json({
-    periodos,
-    mensal,
+    papel,
+    permissoes: pode,
+    periodos: periodosVisiveis,
+    mensal: mensalVisivel,
     loja: pacote.loja,
     geradoEm: pacote.geradoEm,
     recebidoEm: pacote.recebidoEm,
@@ -118,27 +167,21 @@ export async function GET() {
       vendasIdentificadas: identificadas,
       devolucoes: pacote.vendas.filter((v) => v.VendaOuDevolucao === "D").length,
       valorVendas: totalVendas,
-      compras: (pacote.compras ?? []).length,
-      produtos: (pacote.produtos ?? []).length,
-      fornecedores: (pacote.fornecedores ?? []).length,
-      vendedores: (pacote.vendedores ?? []).length,
-      sngpc: pacote.sngpc.length,
+      compras: pode.compras ? (pacote.compras ?? []).length : 0,
+      produtos: produtos.length,
+      fornecedores: pode.compras ? (pacote.fornecedores ?? []).length : 0,
+      vendedores: pode.funcionarios ? (pacote.vendedores ?? []).length : 0,
+      sngpc: pode.sngpc ? pacote.sngpc.length : 0,
     },
-    clientes: clientesComPadrao,
-    vendas: pacote.vendas.slice(-500).reverse(),
-    sngpc: pacote.sngpc,
-    // Todos os códigos de barras de cada produto, separados por vírgula. Reposição e margem usam o ProdutoID.
-    produtos: (() => {
-      const porProduto = new Map<string, string[]>();
-      for (const c of pacote.codigos ?? []) {
-        const id = String(c.ProdutoID);
-        porProduto.set(id, [...(porProduto.get(id) ?? []), String(c.Identificador)]);
-      }
-      return (pacote.produtos ?? []).map((p) => ({ ...p, Codigos: (porProduto.get(String(p.ProdutoID)) ?? []).join(", ") || null }));
-    })(),
-    compras: (pacote.compras ?? []).slice(-500).reverse(),
-    fornecedores: pacote.fornecedores ?? [],
-    vendedores: pacote.vendedores ?? [],
+    clientes: clientesVisiveis,
+    vendas: vendasVisiveis,
+    sngpc: pode.sngpc ? pacote.sngpc : [],
+    produtos: produtosVisiveis,
+    compras,
+    fornecedores: pode.compras ? (pacote.fornecedores ?? []) : [],
+    vendedores: pode.funcionarios
+      ? semCampos(pacote.vendedores ?? [], pode.dadosPessoais ? [] : ["CPFMascarado", "Email"])
+      : [],
     lojas: pacote.lojas ?? [],
   });
 }
