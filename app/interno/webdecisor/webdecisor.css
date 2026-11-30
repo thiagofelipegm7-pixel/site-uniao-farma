@@ -29,6 +29,8 @@
 }
 .wd-chip:hover, .wd-aba:hover, .wd-limpar:hover { box-shadow: 0 6px 16px rgba(0, 0, 0, .16); }
 .wd-chip[aria-pressed="true"], .wd-aba[aria-pressed="true"] { background: #000; color: #fff; }
+/* O a11y.css define "button { color: #000 !important }" para o site inteiro. Dobramos o seletor para o texto branco vencer no botão preto. */
+html body .wd-painel .wd-chip[aria-pressed="true"], html body .wd-painel .wd-aba[aria-pressed="true"] { color: #fff !important; background: #000 !important; }
 .wd-chip:disabled, .wd-chip[disabled] { opacity: .5; cursor: not-allowed; box-shadow: none; }
 
 /* Abas: rolagem horizontal no celular, sem quebrar em várias linhas */
