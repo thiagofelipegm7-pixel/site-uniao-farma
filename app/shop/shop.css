@@ -44,9 +44,11 @@
   max-width: 100%;
   min-width: 0;
   margin: 1rem 1rem 0;
-  padding: 0.875rem 1rem;
-  background: #e8f7f5;
-  border-radius: 10px;
+  padding: 0.9rem 1.1rem;
+  background: #ffffff;
+  border: 1px solid #cde5e1;
+  border-radius: 14px;
+  box-shadow: 0 4px 14px rgba(0, 104, 97, 0.08);
 }
 .pedir-de-novo-texto {
   flex: 1 1 auto;
@@ -54,21 +56,30 @@
 }
 .pedir-de-novo-texto strong {
   display: block;
+  color: #0f2428 !important;
   font-size: 0.95rem;
 }
 .pedir-de-novo-texto small {
-  color: #3e4b49;
+  color: #3b5154 !important;
 }
 .pedir-de-novo-botao {
   flex: 0 0 auto;
-  background: #0e7370;
-  color: #fff;
-  padding: 0.5rem 1rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.75rem;
+  background: #006861;
+  color: #ffffff !important;
+  padding: 0 1.2rem;
   border-radius: 999px;
   font-weight: 700;
   font-size: 0.875rem;
   text-decoration: none;
   white-space: nowrap;
+}
+.pedir-de-novo-botao:hover {
+  background: #00524c;
+  color: #ffffff !important;
 }
 
 .shop-icone {
