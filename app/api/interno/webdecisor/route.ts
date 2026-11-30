@@ -22,6 +22,7 @@ type Pacote = {
   fornecedores?: Array<Record<string, unknown>>;
   vendedores?: Array<Record<string, unknown>>;
   lojas?: Array<Record<string, unknown>>;
+  codigos?: Array<Record<string, unknown>>;
 };
 
 const globalCache = globalThis as unknown as { __ufWdInterno?: { savedAt: number; pacote: Pacote } };
@@ -90,7 +91,15 @@ export async function GET() {
     clientes: clientesComPadrao,
     vendas: pacote.vendas.slice(-500).reverse(),
     sngpc: pacote.sngpc,
-    produtos: pacote.produtos ?? [],
+    // Todos os códigos de barras de cada produto, separados por vírgula. Reposição e margem usam o ProdutoID.
+    produtos: (() => {
+      const porProduto = new Map<string, string[]>();
+      for (const c of pacote.codigos ?? []) {
+        const id = String(c.ProdutoID);
+        porProduto.set(id, [...(porProduto.get(id) ?? []), String(c.Identificador)]);
+      }
+      return (pacote.produtos ?? []).map((p) => ({ ...p, Codigos: (porProduto.get(String(p.ProdutoID)) ?? []).join(", ") || null }));
+    })(),
     compras: (pacote.compras ?? []).slice(-500).reverse(),
     fornecedores: pacote.fornecedores ?? [],
     vendedores: pacote.vendedores ?? [],

@@ -88,6 +88,8 @@ try {
         $fornecedores = Consulta $conn "SELECT FornecedorID, NomeFantasia, RazaoSocial, CNPJ, Cidade, UF, Email, Ativo FROM dbo.View_WebDecisor_Fornecedor"
         # Vendedores: CPF mascarado na propria consulta.
         $vendedores = Consulta $conn "SELECT VendedorID, Nome, '***' + RIGHT(REPLACE(REPLACE(REPLACE(ISNULL(Cpf,''),'.',''),'-',''),' ',''), 2) AS CPFMascarado, Email, Ativo FROM dbo.View_WebDecisor_Vendedor"
+        # Todos os codigos de barras atuais de cada produto (sem escolher um principal).
+        $codigos = Consulta $conn "SELECT ProdutoID, Identificador FROM dbo.View_WebDecisor_ProdutoIdentificador WHERE Atual = 1 AND Ativo = 1"
     } finally { $conn.Dispose() }
 
     # PgFarma: so os campos extras. Ligacao por codigo: ProdutoID=CodigoProduto, MovimentoID=CodigoVenda, ClienteID=CodigoCliente.
@@ -135,6 +137,7 @@ try {
         fornecedores = $fornecedores
         vendedores = $vendedores
         lojas = $lojas
+        codigos = $codigos
     }
     $resumo = "clientes=$($clientes.Count) vendas=$($vendas.Count) sngpc=$($sngpc.Count) produtos=$($produtos.Count) compras=$($compras.Count) fornecedores=$($fornecedores.Count) vendedores=$($vendedores.Count)"
     "Lido: $resumo"

@@ -24,8 +24,9 @@ Ambas as fontes ficam no banco `MCDados` do SERVER. Os IDs batem entre elas, ent
 
 1. **Devolução desconta da venda.** `VendaOuDevolucao = 'V'` é venda; `'D'` é devolução. O valor líquido do período é a soma das vendas menos as devoluções. Nas contagens, a devolução aparece como linha separada, com o contador próprio.
 2. **Consumidor final é cliente padrão.** A venda com `ClienteID = 0` é atribuída ao cliente "Consumidor final" (código 0). Ele não tem CPF nem contato, então não entra em análises de recontato.
-3. **Código de barras principal: o mais novo.** Quando um produto tem mais de um código, vale o mais novo.
-   - **Pendência:** as views liberadas não trazem data de cadastro dos códigos. Sem essa data, não dá para aplicar a regra com segurança. Hoje há 231 produtos com mais de um código atual e 447 códigos repetidos entre produtos. Enquanto a data não estiver disponível, o painel mostra todos os códigos, sem escolher um principal.
+3. **Código de barras: sem código principal.** Um produto pode ter mais de um código. O painel mostra todos os códigos do produto, separados por vírgula. A chave de tudo (reposição, margem, estoque, vendas) é o `ProdutoID`, que não depende do código de barras.
+   - Motivo: as views não trazem data de cadastro dos códigos, e a PgFarma também tem 231 produtos com mais de um código e nenhum campo de "principal". Nenhuma regra de escolha seria confiável.
+   - Hoje há 231 produtos com mais de um código e 447 códigos repetidos entre produtos.
 4. **Produto sem código de barras** (48 ativos) aparece na lista com o aviso "sem código". Não entra na lista de reposição por código, mas entra pelo código interno.
 5. **Estoque negativo** (2 registros) é mostrado como alerta, sem ser corrigido automaticamente.
 6. **CPF repetido** (4 casos) é mostrado como alerta para revisão manual.

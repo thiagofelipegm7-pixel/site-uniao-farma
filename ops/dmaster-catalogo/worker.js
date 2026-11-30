@@ -574,6 +574,7 @@ const CAMPOS_INTERNOS = {
   fornecedores: ["FornecedorID", "NomeFantasia", "RazaoSocial", "CNPJ", "Cidade", "UF", "Email", "Ativo"],
   vendedores: ["VendedorID", "Nome", "CPFMascarado", "Email", "Ativo"],
   lojas: ["CodigoLoja", "NomeLoja", "RazaoSocial", "CNPJ", "Endereco", "Numero", "Bairro", "Cidade", "Estado", "Cep"],
+  codigos: ["ProdutoID", "Identificador"],
 };
 const GRUPOS_OBRIGATORIOS = ["clientes", "vendas", "sngpc"];
 // CPF/CRM inteiros nunca devem chegar aqui.
@@ -616,6 +617,7 @@ async function webdecisorInterno(request, env) {
     fornecedores: Array.isArray(data.fornecedores) ? data.fornecedores : [],
     vendedores: Array.isArray(data.vendedores) ? data.vendedores : [],
     lojas: Array.isArray(data.lojas) ? data.lojas : [],
+    codigos: Array.isArray(data.codigos) ? data.codigos : [],
   };
   const gz = await gzip(enc.encode(JSON.stringify(pacote)));
   const contagens = Object.fromEntries(Object.keys(CAMPOS_INTERNOS).map((g) => [g, pacote[g].length]));
