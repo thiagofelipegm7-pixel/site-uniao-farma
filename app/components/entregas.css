@@ -160,3 +160,37 @@
   font-size: 0.8rem;
 }
 .entregas-ocorrencia-form input { flex: 1 1 12rem; }
+
+.entregas-abas-modo { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0 0 1.25rem; }
+.entregas-aba-btn {
+  min-height: 2.75rem;
+  padding: 0 1rem;
+  border: 1px solid #d7e0de;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #263744;
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+.entregas-aba-btn.is-ativa { border-color: #10857f; background: #10857f; color: #ffffff; }
+
+.motoboy-cadastro-form { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.75rem; }
+.motoboy-cadastro-form input { flex: 1 1 11rem; min-height: 2.5rem; padding: 0.35rem 0.6rem; border: 1px solid #d7e0de; border-radius: 8px; font: inherit; font-size: 0.82rem; }
+.motoboy-lista-cad { display: grid; gap: 0.45rem; list-style: none; padding: 0; margin: 0.75rem 0 0; }
+.motoboy-lista-cad li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; padding-top: 0.45rem; border-top: 1px solid #e3eae8; }
+
+.motoboy-paradas-edicao { display: grid; gap: 0.75rem; }
+.motoboy-parada-box { border: 1px solid #dce7e4; border-radius: 10px; padding: 0.75rem; margin: 0; background: #f8fbfa; }
+.motoboy-parada-box legend { font-size: 0.78rem; font-weight: 800; color: #10857f; padding: 0 0.35rem; }
+.motoboy-parada-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: 0.5rem; }
+.motoboy-parada-grid input,
+.motoboy-parada-grid select { min-height: 2.5rem; padding: 0.3rem 0.55rem; border: 1px solid #d7e0de; border-radius: 8px; background: #fff; font: inherit; font-size: 0.8rem; }
+
+.motoboy-paradas-check { display: grid; gap: 0.4rem; list-style: none; padding: 0; margin: 0.65rem 0; }
+.motoboy-paradas-check label { display: flex; align-items: flex-start; gap: 0.5rem; font-size: 0.82rem; cursor: pointer; }
+.motoboy-paradas-check input[type="checkbox"] { width: 1.15rem; height: 1.15rem; margin-top: 0.1rem; accent-color: #10857f; }
+
+.motoboy-fechamento { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; width: 100%; margin-top: 0.5rem; }
+.motoboy-fechamento input { flex: 1 1 13rem; min-height: 2.5rem; padding: 0.3rem 0.55rem; border: 1px solid #d7e0de; border-radius: 8px; font: inherit; font-size: 0.8rem; }

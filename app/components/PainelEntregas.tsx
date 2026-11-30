@@ -3,6 +3,7 @@ import "./entregas-direcao.css";
 
 import { useCallback, useEffect, useState } from "react";
 import { consultarCep, formatarCep, formatarTaxaCentavos, soDigitosCep, type OverrideTaxaBairro } from "../area-entrega";
+import PainelMotoboyProprio from "./PainelMotoboyProprio";
 import "./entregas.css";
 
 type Provedor = "lalamove" | "uber" | "motoboysbh";
@@ -213,6 +214,7 @@ export default function PainelEntregas() {
   const [agora, setAgora] = useState(0);
   const [ocorrenciasEdit, setOcorrenciasEdit] = useState<Record<string, { tipo: string; nota: string }>>({});
   const [taxasEdit, setTaxasEdit] = useState<Record<string, { ativo: boolean; valorReais: string }>>({});
+  const [abaEntregas, setAbaEntregas] = useState<"apps" | "motoboy">("apps");
 
   const carregar = useCallback(async () => {
     try {
@@ -407,10 +409,32 @@ export default function PainelEntregas() {
           {testes.includes("uber") ? " No Uber, um entregador simulado aceita e anda com o pedido sozinho." : ""}
         </p>
       ) : null}
-      {erroCarga ? <p className="entregas-erro" role="alert">{erroCarga}</p> : null}
+        {erroCarga ? <p className="entregas-erro" role="alert">{erroCarga}</p> : null}
       {erro ? <p className="entregas-erro" role="alert">{erro}</p> : null}
       {aviso ? <p className="entregas-aviso" role="status">{aviso}</p> : null}
 
+      <div className="entregas-abas-modo" role="tablist" aria-label="Modo de entrega">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={abaEntregas === "apps"}
+          className={abaEntregas === "apps" ? "entregas-aba-btn is-ativa" : "entregas-aba-btn"}
+          onClick={() => setAbaEntregas("apps")}
+        >
+          Apps (Lalamove / Uber / Motoboys BH)
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={abaEntregas === "motoboy"}
+          className={abaEntregas === "motoboy" ? "entregas-aba-btn is-ativa" : "entregas-aba-btn"}
+          onClick={() => setAbaEntregas("motoboy")}
+        >
+          Motoboy próprio &amp; Lotes
+        </button>
+      </div>
+
+      {abaEntregas === "motoboy" ? <PainelMotoboyProprio /> : (
       <div className="entregas-grade">
         <section className="entregas-cartao" aria-labelledby="ent-nova">
           <h2 id="ent-nova">Nova entrega</h2>
@@ -674,6 +698,7 @@ export default function PainelEntregas() {
           )}
         </section>
       </div>
+      )}
     </div>
   );
 }
