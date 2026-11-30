@@ -2,6 +2,7 @@
 import "./webdecisor.css";
 
 import { useEffect, useState } from "react";
+import WebDecisorDashboard from "./WebDecisorDashboard";
 
 type Linha = Record<string, unknown>;
 type Permissoes = { custo: boolean; dadosPessoais: boolean; funcionarios: boolean; sngpc: boolean; compras: boolean };
@@ -16,7 +17,7 @@ type Resposta = {
   mensal?: Array<Totais & { mes: string; rotulo: string }>;
 };
 type Lista = { total: number; filtrado: number; pagina: number; paginas: number; tamanho: number; linhas: Linha[] };
-type Aba = "resumo" | "clientes" | "vendas" | "compras" | "produtos" | "fornecedores" | "vendedores" | "lojas" | "sngpc";
+type Aba = "resumo" | "dashboard" | "clientes" | "vendas" | "compras" | "produtos" | "fornecedores" | "vendedores" | "lojas" | "sngpc";
 type Coluna = { chave: string; nome: string; formata?: (v: unknown) => string; numero?: boolean };
 type Situacao = "todos" | "ativos" | "inativos";
 
@@ -30,6 +31,7 @@ const numero = (v: unknown) => (typeof v === "number" ? v.toLocaleString("pt-BR"
 
 const ABAS: Array<{ id: Aba; nome: string; temSituacao?: boolean }> = [
   { id: "resumo", nome: "Resumo" },
+  { id: "dashboard", nome: "Dashboard" },
   { id: "clientes", nome: "Clientes", temSituacao: true },
   { id: "vendas", nome: "Vendas" },
   { id: "compras", nome: "Compras" },
@@ -83,7 +85,7 @@ const COLUNAS: Partial<Record<Aba, Coluna[]>> = {
   ],
 };
 
-const SEM_LISTA: Aba[] = ["resumo", "sngpc"];
+const SEM_LISTA: Aba[] = ["resumo", "dashboard", "sngpc"];
 
 /** Busca a lista da seção no servidor (busca, filtro, ordenação e página). */
 function montarQuery(aba: Aba, opcoes: { q: string; situacao: Situacao; de: string; ate: string; ordem: string | null; sentido: "asc" | "desc"; pagina: number; tamanho: number }) {
@@ -283,6 +285,8 @@ export default function WebDecisorPainel() {
           ))}
         </div>
       )}
+
+      {aba === "dashboard" && <WebDecisorDashboard />}
 
       {aba === "resumo" && (
         <>
