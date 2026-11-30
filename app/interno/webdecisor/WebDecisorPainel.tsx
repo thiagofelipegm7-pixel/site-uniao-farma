@@ -16,7 +16,10 @@ type Dados = {
   fornecedores: Linha[];
   vendedores: Linha[];
   lojas?: Linha[];
+  periodos?: Array<Totais & { id: string; nome: string; inicio: string }>;
+  mensal?: Array<Totais & { mes: string; rotulo: string }>;
 };
+type Totais = { vendas: number; devolucoes: number; valorLiquido: number; cmv: number; margem: number; quantidade: number };
 type Aba = "resumo" | "clientes" | "vendas" | "compras" | "produtos" | "fornecedores" | "vendedores" | "lojas" | "sngpc";
 type Coluna = { chave: string; nome: string; formata?: (v: unknown) => string; numero?: boolean };
 type Situacao = "todos" | "ativos" | "inativos";
@@ -166,6 +169,7 @@ export default function WebDecisorPainel() {
   const [aba, setAba] = useState<Aba>("resumo");
   const [busca, setBusca] = useState("");
   const [situacao, setSituacao] = useState<Situacao>("todos");
+  const [periodo, setPeriodo] = useState<string>("12m");
 
   useEffect(() => {
     let ativo = true;
@@ -258,6 +262,54 @@ export default function WebDecisorPainel() {
           <div className="wd-card"><span>Fornecedores</span><strong>{r.fornecedores}</strong></div>
           <div className="wd-card"><span>Vendedores</span><strong>{r.vendedores}</strong></div>
           <div className="wd-card"><span>Prescrições SNGPC</span><strong>{r.sngpc}</strong></div>
+        </section>
+      )}
+
+      {aba === "vendas" && (dados.periodos?.length ?? 0) > 0 && (
+        <section aria-label="Vendas por período" className="wd-secao wd-periodos">
+          <div className="wd-periodo-botoes" role="group" aria-label="Escolher período">
+            {(dados.periodos ?? []).map((p) => (
+              <button key={p.id} type="button" className="wd-chip" aria-pressed={periodo === p.id} onClick={() => setPeriodo(p.id)}>{p.nome}</button>
+            ))}
+          </div>
+          {(() => {
+            const p = (dados.periodos ?? []).find((x) => x.id === periodo) ?? dados.periodos![0];
+            return (
+              <>
+                <p className="wd-meta">Desde {DATA(p.inicio)} até hoje.</p>
+                <div className="wd-cards">
+                  <div className="wd-card"><span>Vendas</span><strong>{numero(p.vendas)}</strong></div>
+                  <div className="wd-card"><span>Devoluções</span><strong>{numero(p.devolucoes)}</strong></div>
+                  <div className="wd-card"><span>Valor líquido</span><strong>{REAIS.format(p.valorLiquido)}</strong></div>
+                  <div className="wd-card"><span>CMV (custo)</span><strong>{REAIS.format(p.cmv)}</strong></div>
+                  <div className="wd-card"><span>Margem bruta</span><strong>{REAIS.format(p.margem)}</strong></div>
+                  <div className="wd-card"><span>Margem %</span><strong>{p.valorLiquido ? `${((p.margem / p.valorLiquido) * 100).toFixed(1).replace(".", ",")}%` : "—"}</strong></div>
+                </div>
+              </>
+            );
+          })()}
+          {(dados.mensal?.length ?? 0) > 0 && (() => {
+            const maximo = Math.max(...(dados.mensal ?? []).map((m) => Math.abs(m.valorLiquido)), 1);
+            return (
+              <div className="wd-tabela-wrap">
+                <table className="wd-tabela">
+                  <thead><tr>
+                    <th scope="col">Mês</th><th scope="col" className="wd-num">Vendas</th><th scope="col" className="wd-num">Devoluções</th>
+                    <th scope="col" className="wd-num">Valor líquido</th><th scope="col" className="wd-num">Margem</th><th scope="col">Evolução</th>
+                  </tr></thead>
+                  <tbody>
+                    {(dados.mensal ?? []).map((m) => (
+                      <tr key={m.mes}>
+                        <td>{m.rotulo}</td><td className="wd-num">{numero(m.vendas)}</td><td className="wd-num">{numero(m.devolucoes)}</td>
+                        <td className="wd-num">{REAIS.format(m.valorLiquido)}</td><td className="wd-num">{REAIS.format(m.margem)}</td>
+                        <td><span className="wd-barra" aria-hidden="true"><i style={{ width: `${Math.round((Math.abs(m.valorLiquido) / maximo) * 100)}%` }} /></span></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            );
+          })()}
         </section>
       )}
 

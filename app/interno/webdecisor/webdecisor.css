@@ -44,3 +44,9 @@
 .wd-aba { min-height: 46px; }
 .wd-meta { font-size: .95rem; }
 @media (max-width: 610px) { .wd-busca-global { position: static; } .wd-tabela-wrap { max-height: 60vh; } }
+
+/* Vendas por período */
+.wd-periodos { gap: 14px; }
+.wd-periodo-botoes { display: flex; flex-wrap: wrap; gap: 8px; }
+.wd-barra { display: block; width: 100%; min-width: 120px; height: 14px; border: 2px solid #111; border-radius: 999px; background: #fff; overflow: hidden; }
+.wd-barra i { display: block; height: 100%; background: #ff4fa3; border-right: 2px solid #111; }

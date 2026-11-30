@@ -71,7 +71,43 @@ export async function GET() {
   // Consumidor final (código 0) entra como cliente padrão, para os relatórios não tratarem como vazio.
   const consumidorFinal = { ClienteID: 0, Nome: "Consumidor final", CPFMascarado: null, Cidade: null, Estado: null, Telefone: null, Email: null, Ativo: 1 };
   const clientesComPadrao = pacote.clientes.some((c) => Number(c.ClienteID) === 0) ? pacote.clientes : [consumidorFinal, ...pacote.clientes];
+
+  // Totais por período (mês atual, 3, 6 e 12 meses) e série mensal dos últimos 12 meses, sobre todas as vendas do envio.
+  const hoje = new Date();
+  const dataDaVenda = (v: Record<string, unknown>) => String(v.Data ?? "").slice(0, 10);
+  const inicioDe = (meses: number) => {
+    const d = new Date(hoje.getFullYear(), hoje.getMonth() - meses, hoje.getDate());
+    return d.toISOString().slice(0, 10);
+  };
+  const totais = (linhas: Array<Record<string, unknown>>) => {
+    let valor = 0, cmv = 0, qtde = 0, devolucoes = 0, vendas = 0;
+    for (const v of linhas) {
+      const s = sinal(v);
+      valor += s * Number(v.ValorLiquido ?? 0);
+      cmv += s * Number(v.CMV ?? v.ValorCusto ?? 0);
+      qtde += s * Number(v.Qtde ?? 0);
+      if (s === 1) vendas += 1; else devolucoes += 1;
+    }
+    return { vendas, devolucoes, valorLiquido: valor, cmv, margem: valor - cmv, quantidade: qtde };
+  };
+  const periodos = [
+    { id: "mes", nome: "Mês atual", inicio: `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, "0")}-01` },
+    { id: "3m", nome: "Últimos 3 meses", inicio: inicioDe(3) },
+    { id: "6m", nome: "Últimos 6 meses", inicio: inicioDe(6) },
+    { id: "12m", nome: "Últimos 12 meses", inicio: inicioDe(12) },
+  ].map((p) => ({ ...p, ...totais(pacote.vendas.filter((v) => dataDaVenda(v) >= p.inicio)) }));
+
+  const meses: Array<{ mes: string; rotulo: string }> = [];
+  for (let i = 11; i >= 0; i--) {
+    const d = new Date(hoje.getFullYear(), hoje.getMonth() - i, 1);
+    const chave = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+    meses.push({ mes: chave, rotulo: d.toLocaleDateString("pt-BR", { month: "short", year: "2-digit" }) });
+  }
+  const mensal = meses.map((m) => ({ ...m, ...totais(pacote.vendas.filter((v) => dataDaVenda(v).slice(0, 7) === m.mes)) }));
+
   return NextResponse.json({
+    periodos,
+    mensal,
     loja: pacote.loja,
     geradoEm: pacote.geradoEm,
     recebidoEm: pacote.recebidoEm,
