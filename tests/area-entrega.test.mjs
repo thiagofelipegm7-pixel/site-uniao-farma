@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import {
+  bairrosOficiais,
   consultarCep,
   formatarCep,
   formatarTaxaCentavos,
@@ -225,4 +226,26 @@ test("painel interno mostra o CEP, pede o bairro na faixa compartilhada e bloque
   const modulo = await read("app/area-entrega.ts");
   assert.match(modulo, /Conjunto Residencial São José/);
   assert.match(modulo, /34515320/);
+});
+
+test("bairrosOficiais e overrides de taxa/pausa no painel funcionam corretamente", () => {
+  const bairros = bairrosOficiais();
+  assert.ok(bairros.some((b) => b.bairro === "Nações Unidas"));
+  assert.ok(bairros.some((b) => b.bairro === "Valparaíso"));
+
+  const overrides = [
+    { bairro: "Nações Unidas", ativo: true, taxaCentavos: 500 },
+    { bairro: "Valparaíso", ativo: false, taxaCentavos: 300 },
+  ];
+  const areaNacoes = consultarCep("34590-000", overrides);
+  assert.equal(areaNacoes.status, "atendida");
+  if (areaNacoes.status === "atendida") {
+    assert.equal(areaNacoes.taxaCentavos, 500);
+  }
+
+  const valparaisoPausado = validarCepParaCotar("34585-470", undefined, overrides);
+  assert.equal(valparaisoPausado.ok, false);
+  if (!valparaisoPausado.ok) {
+    assert.equal(valparaisoPausado.erro, "fora_da_area");
+  }
 });

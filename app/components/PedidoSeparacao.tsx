@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { gerarHtmlEtiquetaSacola, type OpcoesEtiqueta } from "../expedicao";
+import { gerarHtmlEtiquetaSacola, type AlertasFarmacia, type OpcoesEtiqueta } from "../expedicao";
 import "./pedido-separacao.css";
 
 type EstadoItem = "pendente" | "separado" | "indisponivel" | "substituido";
@@ -52,6 +52,8 @@ export default function PedidoSeparacao({
   totalCentavos,
   criadoEm,
   linkRetiradaPronta,
+  linkSaiuEntrega,
+  alertasFarmacia,
   itensPedido,
   logistica,
   somenteLeitura = false,
@@ -65,6 +67,8 @@ export default function PedidoSeparacao({
   totalCentavos: number;
   criadoEm: string;
   linkRetiradaPronta?: string | null;
+  linkSaiuEntrega?: string | null;
+  alertasFarmacia?: AlertasFarmacia;
   itensPedido: Array<{ nome: string; quantidade: number }>;
   logistica: Logistica;
   somenteLeitura?: boolean;
@@ -81,8 +85,8 @@ export default function PedidoSeparacao({
   const [opcoesEtiqueta, setOpcoesEtiqueta] = useState<OpcoesEtiqueta>({
     maquininha: false,
     troco: false,
-    receita: false,
-    geladeira: false,
+    receita: Boolean(alertasFarmacia?.receita),
+    geladeira: Boolean(alertasFarmacia?.geladeira),
     observacao: "",
   });
 
@@ -278,6 +282,11 @@ export default function PedidoSeparacao({
         {modo === "casa" && ["pronto", "em_entrega"].includes(logistica.etapa) ? (
           <a className="pedido-expedicao-link" href={`/interno/entregas?pv=${encodeURIComponent(id)}`}>
             Chamar entregador →
+          </a>
+        ) : null}
+        {modo === "casa" && ["pronto", "em_entrega"].includes(logistica.etapa) && linkSaiuEntrega ? (
+          <a className="pedido-expedicao-link pedido-expedicao-whats" href={linkSaiuEntrega} target="_blank" rel="noopener noreferrer">
+            Avisar saída (WhatsApp)
           </a>
         ) : null}
         {modo === "retirar" && ["pronto", "aguardando_retirada"].includes(logistica.etapa) && linkRetiradaPronta ? (

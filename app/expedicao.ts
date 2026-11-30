@@ -29,6 +29,78 @@ export type DadosEtiquetaSacola = {
   opcoes: OpcoesEtiqueta;
 };
 
+export type AlertasFarmacia = {
+  receita: boolean;
+  geladeira: boolean;
+  itensReceita: string[];
+  itensGeladeira: string[];
+};
+
+const TERMOS_TERMOLABEIS = /\b(insulina|lantus|toujeo|tresiba|humalog|novorapid|apidra|levemir|basaglar|ozempic|wegovy|saxenda|mounjaro|trulicity|victoza|xalatan|latanoprosta|travatan|vacina|termolabil|geladeira)\b/i;
+
+/** Normaliza nome de produto para comparação (minúsculas, sem acentos, espaços colapsados). */
+export function normalizarChaveProduto(nome: string): string {
+  return nome
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+}
+
+/** Verifica se o nome do item indica produto termolábil / cadeia fria. */
+export function ehTermolabil(nome: string): boolean {
+  return TERMOS_TERMOLABEIS.test(normalizarChaveProduto(nome));
+}
+
+/** Detecta automaticamente itens com receita/controlados e termolábeis no pedido. */
+export function detectarAlertasFarmacia(
+  itens: ReadonlyArray<{ nome: string }>,
+  chavesReceita: ReadonlySet<string>,
+): AlertasFarmacia {
+  const itensReceita: string[] = [];
+  const itensGeladeira: string[] = [];
+  for (const item of itens) {
+    if (chavesReceita.has(normalizarChaveProduto(item.nome))) {
+      itensReceita.push(item.nome);
+    }
+    if (ehTermolabil(item.nome)) {
+      itensGeladeira.push(item.nome);
+    }
+  }
+  return {
+    receita: itensReceita.length > 0,
+    geladeira: itensGeladeira.length > 0,
+    itensReceita,
+    itensGeladeira,
+  };
+}
+
+/** Monta mensagem pronta avisando que o pedido saiu para entrega (com link de rastreio se houver). */
+export function mensagemSaiuEntrega({
+  codigo,
+  unidade,
+  shareLink,
+}: {
+  codigo: string;
+  unidade: string;
+  shareLink?: string | null;
+}): string {
+  const nomeUnidade = unidadeDaRetirada(unidade).shortName;
+  const base = `Olá! Seu pedido #${codigo} da União Farma (${nomeUnidade}) acabou de sair para entrega.`;
+  return shareLink?.trim() ? `${base}\nAcompanhe o entregador aqui: ${shareLink.trim()}` : base;
+}
+
+/** Gera link do WhatsApp para avisar que o pedido saiu para entrega. */
+export function linkSaiuEntrega(
+  telefone: string | null,
+  dados: { codigo: string; unidade: string; shareLink?: string | null },
+): string {
+  const msg = encodeURIComponent(mensagemSaiuEntrega(dados));
+  const digitos = telefone ? normalizarTelefone(telefone) : null;
+  return digitos ? `https://wa.me/${digitos}?text=${msg}` : `https://wa.me/?text=${msg}`;
+}
+
 /** Classifica o tempo decorrido do pedido em normal (<30m), atenção (>=30m) ou atrasado (>=45m). */
 export function classificarSla(criadoEm: string, agoraMs: number): { minutos: number; nivel: NivelSla } {
   const inicio = Date.parse(criadoEm);
