@@ -23,6 +23,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm run verificar
       - run: npm run build
       - name: Publicar
         uses: cloudflare/wrangler-action@v3

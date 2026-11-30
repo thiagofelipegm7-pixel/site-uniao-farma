@@ -55,3 +55,13 @@ ops/**/*.csv
 
 # copiado por scripts/copiar-ocr.mjs (OCR e PDF no aparelho)
 public/ocr/
+
+# Artefatos locais e pastas de apoio (não versionar)
+tsconfig.tsbuildinfo
+arquivos de estudo/
+arquivos de estudo.zip
+android/
+.agents/
+.claude/
+skills-lock.json
+public/teste-icone*
