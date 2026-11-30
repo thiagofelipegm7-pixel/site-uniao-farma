@@ -39,6 +39,7 @@ npm run build
 | `npm run test:html` | `npm run build && node --test tests/rendered-html.test.mjs` | Compila e testa o HTML renderizado pelo Worker (SEO, schema.org, acessibilidade). |
 | `npm run lint` | `eslint app tests scripts worker db ...` | Valida regras de lint e boas práticas do React/Next. |
 | `npm run typecheck` | `tsc --noEmit -p tsconfig.app.json` | Checagem rigorosa de tipos TypeScript sem emitir arquivos. |
+| `npm run verificar` | `tsc --noEmit && node --test ...` | Gate obrigatório antes do deploy (TypeScript + testes críticos). |
 
 ---
 
@@ -47,6 +48,7 @@ npm run build
 ### Páginas Públicas
 - `/` — Página inicial com seleção de unidade, destaques e mapa
 - `/ofertas` — Catálogo de ofertas aprovadas com integração direta ao WhatsApp
+- `/kits` — Kits prontos e regras "leve mais" exclusivos de não medicamentos (higiene, infantil, beleza)
 - `/encarte` — Versão encarte digital para consulta rápida de produtos
 - `/receita` — Envio prático de receitas médicas para a unidade mais próxima
 - `/novidades` — Central de novidades, comunicados e artigos de saúde
@@ -157,5 +159,22 @@ O deploy é automatizado via GitHub Actions (`.github/workflows/deploy-cloudflar
 4. **Build** (`npm run build`) — compilação do bundle para Cloudflare Workers.
 5. **Testes de HTML renderizado** (`node --test tests/rendered-html.test.mjs`) — validação ponta a ponta do HTML final gerado pelo Worker.
 6. **Deploy** — publicação automática no Cloudflare Workers após aprovação de todos os gates de qualidade.
+
+---
+
+## Mapa Operacional da Equipe (`/interno`)
+
+A área interna é organizada em **6 módulos oficiais** a partir de `/interno`:
+
+1. **Produtos** (`/interno/fotos`) — fotos, nomes, descrições, categorias e estoque/revisão.
+2. **Publicidade** (`/interno/publicidade`) — banners, vitrine e promoções.
+3. **Vendas** (`/interno/vendas`) — abas unificadas de **Pré-vendas**, **Separação**, **Pedidos**, **Recompra**, **Cestas esquecidas** e **Avaliações**.
+4. **CRM WhatsApp** (`/interno/crm`) — atendimento e histórico de conversas.
+5. **Entregas** (`/interno/entregas`) — cotação lado a lado (Lalamove, Uber Direct, Motoboys BH), comparativo de frete, ocorrências e taxas editáveis por bairro.
+6. **WebDecisor** (`/interno/webdecisor`) — vendas 12 meses, clientes e SNGPC.
+
+**Fluxo padrão do pedido:** Site/WhatsApp → Pré-venda → Separação e Etiqueta 80mm/A4 (`/interno/vendas?aba=separacao`) → Despacho em `/interno/entregas` ou Retirada no balcão → Recompra (`/interno/vendas?aba=recompra`).
+
+**Deploy seguro:** antes de publicar no `main`, o workflow `.github/workflows/publicar-site-agora.yml` executa `npm run verificar` (`tsc --noEmit` + testes críticos de expedição, entregas, pré-vendas, kits e painel interno).
 
 <!-- Teste de build de visualização (rascunho): 2026-11-15 -->

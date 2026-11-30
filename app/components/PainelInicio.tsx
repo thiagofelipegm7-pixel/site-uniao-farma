@@ -1,16 +1,22 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { classificarSla } from "../expedicao";
 import AvisoEstoquePainel from "../interno/AvisoEstoquePainel";
 import { usarLojaPainel } from "../interno/usarLojaPainel";
 import { WHATSAPP_SLA, buildWhatsAppUrl } from "../site-config";
 import "../metrics-polish.css";
+
+const ENTREGAS_ENCERRADAS = new Set(["COMPLETED", "CANCELED", "REJECTED", "EXPIRED", "delivered", "canceled", "returned"]);
 
 type Alertas = {
   pc: { online: boolean; texto: string } | null;
   estoque: { esgotado: number; acabando: number; baixo: number } | null;
   fila: number | null;
   erros: number | null;
+  separacao: { abertos: number; atrasados: number; prontos: number } | null;
+  entregasAtivas: number | null;
+  conversao: { recompra: number; cestas: number } | null;
 };
 
 async function ler<T>(url: string): Promise<T | null> {
@@ -30,7 +36,15 @@ async function ler<T>(url: string): Promise<T | null> {
 export default function PainelInicio() {
   const { unit, temEstoque, pronta } = usarLojaPainel();
   const [busca, setBusca] = useState("");
-  const [a, setA] = useState<Alertas>({ pc: null, estoque: null, fila: null, erros: null });
+  const [a, setA] = useState<Alertas>({
+    pc: null,
+    estoque: null,
+    fila: null,
+    erros: null,
+    separacao: null,
+    entregasAtivas: null,
+    conversao: null,
+  });
   const whatsappLoja = buildWhatsAppUrl(unit, `Oi, União Farma ${unit.legalLabel}! Vim pelo painel interno.`, {
     campaign: "painel_interno",
     content: `${unit.id}_atender`,
@@ -39,27 +53,43 @@ export default function PainelInicio() {
   useEffect(() => {
     if (!pronta) return;
     if (!temEstoque) {
-      setA({ pc: null, estoque: null, fila: null, erros: null });
+      setA({ pc: null, estoque: null, fila: null, erros: null, separacao: null, entregasAtivas: null, conversao: null });
       return;
     }
     let vivo = true;
     void (async () => {
       // Sem estoque integrado, não buscamos nem mostramos números de outra loja.
-      const [est, cat, rev, err] = await Promise.all([
+      const [est, cat, rev, err, pv, ent, rec, ces] = await Promise.all([
         ler<{ ok: boolean; pc?: { idadeHoras: number | null; parado: boolean }; totais?: { esgotado: number; acabando: number; baixo: number } }>("/api/interno/estoque"),
         ler<{ pc?: { online: boolean; idadeBatimentoHoras: number | null } | null }>("/api/interno/catalogo"),
         ler<{ itens?: unknown[] }>("/api/interno/revisao"),
         ler<{ erros?: { dia: string; n: number }[] }>("/api/interno/erros"),
+        ler<{ ok?: boolean; preVendas?: Array<{ status: string; criadoEm: string; logistica?: { etapa?: string } }> }>("/api/interno/pre-vendas"),
+        ler<{ ok?: boolean; entregas?: Array<{ status: string }> }>("/api/interno/entregas"),
+        ler<{ ok?: boolean; pendentes?: unknown[] }>("/api/interno/recompra"),
+        ler<{ ok?: boolean; pendentes?: unknown[] }>("/api/interno/cestas-esquecidas"),
       ]);
       if (!vivo) return;
       const idade = est?.pc?.idadeHoras ?? cat?.pc?.idadeBatimentoHoras ?? null;
       const parado = est?.pc?.parado ?? (cat?.pc ? !cat.pc.online : null);
       const hoje = new Date(Date.now() - 3 * 3_600_000).toISOString().slice(0, 10);
+      const agoraMs = Date.now();
+      const abertosPv = (pv?.preVendas ?? []).filter(
+        (p) => p.status !== "cancelada" && p.logistica?.etapa !== "entregue" && p.logistica?.etapa !== "retirado",
+      );
+      const atrasadosPv = abertosPv.filter((p) => classificarSla(p.criadoEm, agoraMs).nivel === "atrasado").length;
+      const prontosPv = abertosPv.filter((p) => p.logistica?.etapa === "pronto").length;
+      const entregasAtivas = Array.isArray(ent?.entregas)
+        ? ent.entregas.filter((e) => !ENTREGAS_ENCERRADAS.has(e.status)).length
+        : null;
       setA({
         pc: parado === null && idade === null ? null : { online: parado === false, texto: idade === null ? "sem informação" : idade < 1 ? `última conversa há ${Math.max(1, Math.round(idade * 60))} min` : `última conversa há ${String(Math.round(idade * 10) / 10).replace(".", ",")} h` },
         estoque: est?.totais ?? null,
         fila: Array.isArray(rev?.itens) ? rev.itens.length : null,
         erros: err?.erros ? err.erros.filter((e) => e.dia === hoje).reduce((s, e) => s + e.n, 0) : null,
+        separacao: pv?.ok ? { abertos: abertosPv.length, atrasados: atrasadosPv, prontos: prontosPv } : null,
+        entregasAtivas,
+        conversao: rec?.ok || ces?.ok ? { recompra: rec?.pendentes?.length ?? 0, cestas: ces?.pendentes?.length ?? 0 } : null,
       });
     })();
     return () => {
@@ -115,8 +145,8 @@ export default function PainelInicio() {
 
         <article className="pi-cartao" aria-labelledby="pi-separar">
           <h2 id="pi-separar">Separar um pedido</h2>
-          <p>Confira os itens, registre faltas e acompanhe pedidos até a entrega ou retirada.</p>
-          <a className="pi-acao" href="/interno/separacao">Abrir a fila de separação</a>
+          <p>Confira os itens, imprima a etiqueta da sacola e acompanhe pedidos até a entrega ou retirada.</p>
+          <a className="pi-acao" href="/interno/vendas?aba=separacao">Abrir a fila de separação</a>
         </article>
 
         <article className="pi-cartao pi-largo" aria-labelledby="pi-alertas">
@@ -146,6 +176,29 @@ export default function PainelInicio() {
               <strong>Erros no celular dos clientes</strong>
               <span>{a.erros === null ? "carregando…" : a.erros === 0 ? "nenhum hoje" : `${a.erros} hoje`}</span>
               <a href="/interno/erros">Ver erros</a>
+            </li>
+            <li className={a.separacao === null ? "pi-neutro" : a.separacao.atrasados > 0 ? "pi-alerta" : "pi-ok"}>
+              <strong>Fila de separação</strong>
+              <span>
+                {a.separacao === null
+                  ? "carregando…"
+                  : `${a.separacao.abertos} em aberto · ${a.separacao.prontos} prontos${a.separacao.atrasados > 0 ? ` · ${a.separacao.atrasados} atrasados (+45m)` : ""}`}
+              </span>
+              <a href="/interno/vendas?aba=separacao">Abrir separação</a>
+            </li>
+            <li className={a.entregasAtivas === null ? "pi-neutro" : a.entregasAtivas > 0 ? "pi-alerta" : "pi-ok"}>
+              <strong>Entregas em andamento</strong>
+              <span>{a.entregasAtivas === null ? "carregando…" : a.entregasAtivas === 0 ? "nenhuma ativa" : `${a.entregasAtivas} em rota ou aguardando`}</span>
+              <a href="/interno/entregas">Abrir entregas</a>
+            </li>
+            <li className={a.conversao === null ? "pi-neutro" : a.conversao.recompra + a.conversao.cestas > 0 ? "pi-alerta" : "pi-ok"}>
+              <strong>Recompra e cestas</strong>
+              <span>
+                {a.conversao === null
+                  ? "carregando…"
+                  : `${a.conversao.recompra} recompras · ${a.conversao.cestas} cestas esquecidas`}
+              </span>
+              <a href="/interno/vendas?aba=recompra">Abrir conversão</a>
             </li>
           </ul>
           ) : (
