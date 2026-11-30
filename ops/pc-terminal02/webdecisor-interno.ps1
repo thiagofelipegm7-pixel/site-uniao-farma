@@ -163,6 +163,15 @@ try {
         if ($code -lt 200 -or $code -ge 300) { throw "HTTP $code $corpo" }
         "Enviado: HTTP $code $corpo"
         Write-Log "ENVIADO $resumo"
+        # Conferência: queda de mais de 10% numa contagem em relação ao envio anterior.
+        $resposta = $corpo | ConvertFrom-Json
+        if ($resposta.alertas -and $resposta.alertas.Count -gt 0) {
+            foreach ($a in $resposta.alertas) {
+                $msg = "ALERTA queda em $($a.grupo): antes $($a.anterior), agora $($a.atual). Confira a origem antes de usar os dados."
+                Write-Host $msg -ForegroundColor Yellow
+                Write-Log $msg
+            }
+        }
     } finally {
         Remove-Item -LiteralPath $inFile, $outFile -ErrorAction SilentlyContinue
         $tokPlain = $null

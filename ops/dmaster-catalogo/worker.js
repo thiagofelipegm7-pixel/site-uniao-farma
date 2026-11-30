@@ -621,8 +621,14 @@ async function webdecisorInterno(request, env) {
   };
   const gz = await gzip(enc.encode(JSON.stringify(pacote)));
   const contagens = Object.fromEntries(Object.keys(CAMPOS_INTERNOS).map((g) => [g, pacote[g].length]));
+  // Conferência: queda de mais de 10% numa contagem em relação ao envio anterior vira alerta (o envio é guardado mesmo assim).
+  const anterior = await env.CATALOGO.getWithMetadata(internoKey(loja));
+  const metaAnterior = anterior?.metadata ?? {};
+  const alertas = Object.keys(CAMPOS_INTERNOS)
+    .filter((g) => Number(metaAnterior[g] ?? 0) >= 20 && pacote[g].length < Number(metaAnterior[g]) * 0.9)
+    .map((g) => ({ grupo: g, anterior: Number(metaAnterior[g]), atual: pacote[g].length }));
   await env.CATALOGO.put(internoKey(loja), gz, { metadata: { geradoEm: pacote.geradoEm, recebidoEm: pacote.recebidoEm, ...contagens } });
-  return json({ ok: true, loja, ...contagens, recebidoEm: pacote.recebidoEm });
+  return json({ ok: true, loja, ...contagens, recebidoEm: pacote.recebidoEm, alertas });
 }
 
 async function webdecisorInternoLer(request, env, url) {
