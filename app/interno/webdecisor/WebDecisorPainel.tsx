@@ -98,10 +98,19 @@ function Tabela({ aba, linhas, busca, situacao, rotulo }: { aba: Aba; linhas: Li
   const colunas = COLUNAS[aba] ?? [];
   const [ordem, setOrdem] = useState<{ chave: string; sentido: 1 | -1 } | null>(null);
 
+  const temData = colunas.some((c) => c.chave === "Data");
+  const [de, setDe] = useState("");
+  const [ate, setAte] = useState("");
   const filtradas = useMemo(() => {
     const termo = busca.trim().toLowerCase();
     let lista = linhas;
     if (situacao !== "todos") lista = lista.filter((l) => (situacao === "ativos" ? ehAtivo(l) : !ehAtivo(l)));
+    if (temData && (de || ate)) {
+      lista = lista.filter((l) => {
+        const dia = typeof l.Data === "string" ? l.Data.slice(0, 10) : "";
+        return (!de || dia >= de) && (!ate || dia <= ate);
+      });
+    }
     if (termo.length >= 2) {
       lista = lista.filter((l) => Object.values(l).some((v) => v !== null && v !== undefined && String(v).toLowerCase().includes(termo)));
     }
@@ -116,7 +125,25 @@ function Tabela({ aba, linhas, busca, situacao, rotulo }: { aba: Aba; linhas: Li
       });
     }
     return lista;
-  }, [linhas, busca, situacao, ordem]);
+  }, [linhas, busca, situacao, ordem, de, ate, temData]);
+
+  const exportarCsv = () => {
+    const cabecalho = colunas.map((c) => c.nome);
+    const linhasCsv = filtradas.map((l) => colunas.map((c) => {
+      const valor = c.formata ? c.formata(l[c.chave]) : texto(l[c.chave]);
+      return `"${String(valor).replace(/"/g, '""')}"`;
+    }).join(";"));
+    // Separador ";" e BOM para o Excel abrir com acentos certos no Brasil.
+    const conteudo = "﻿" + [cabecalho.join(";"), ...linhasCsv].join("\r\n");
+    const url = URL.createObjectURL(new Blob([conteudo], { type: "text/csv;charset=utf-8" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `webdecisor-${aba}-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
 
   const mostradas = filtradas.slice(0, 200);
   const alternarOrdem = (chave: string) => {
@@ -130,7 +157,15 @@ function Tabela({ aba, linhas, busca, situacao, rotulo }: { aba: Aba; linhas: Li
           <strong>{filtradas.length.toLocaleString("pt-BR")}</strong> de {linhas.length.toLocaleString("pt-BR")} registros
           {filtradas.length > 200 ? " · mostrando os 200 primeiros" : ""}
         </p>
+        <button type="button" className="wd-chip" onClick={exportarCsv} disabled={filtradas.length === 0}>Exportar para planilha (CSV)</button>
       </div>
+      {temData && (
+        <div className="wd-periodo-botoes" role="group" aria-label="Filtrar por data">
+          <label className="wd-data">De <input type="date" value={de} onChange={(e) => setDe(e.target.value)} /></label>
+          <label className="wd-data">Até <input type="date" value={ate} onChange={(e) => setAte(e.target.value)} /></label>
+          {(de || ate) && <button type="button" className="wd-limpar" onClick={() => { setDe(""); setAte(""); }}>Limpar datas</button>}
+        </div>
+      )}
       {filtradas.length === 0 ? (
         <p className="wd-vazio" role="status">Nenhum registro encontrado com esses filtros.</p>
       ) : (
