@@ -3,20 +3,66 @@ import "./webdecisor.css";
 
 import { useEffect, useMemo, useState } from "react";
 
-type Resumo = { clientes: number; vendas: number; valorVendas: number; sngpc: number };
-type Cliente = { ClienteID: number; Nome: string | null; CPFMascarado: string | null; Cidade: string | null; Estado: string | null; Telefone: string | null; Email: string | null };
-type Venda = { MovimentoID: number; ProdutoId: number; ClienteID: number | null; Data: string; Qtde: number; ValorLiquido: number; VendaOuDevolucao: string | null };
-type Dados = { geradoEm: string | null; recebidoEm: string; resumo: Resumo; clientes: Cliente[]; vendas: Venda[]; sngpc: unknown[] };
-type Aba = "resumo" | "clientes" | "vendas" | "sngpc";
+type Linha = Record<string, unknown>;
+type Dados = {
+  geradoEm: string | null;
+  recebidoEm: string;
+  resumo: { clientes: number; clientesAtivos: number; vendas: number; valorVendas: number; sngpc: number; produtos: number; compras: number; fornecedores: number; vendedores: number };
+  clientes: Linha[];
+  vendas: Linha[];
+  sngpc: Linha[];
+  produtos: Linha[];
+  compras: Linha[];
+  fornecedores: Linha[];
+  vendedores: Linha[];
+};
+type Aba = "resumo" | "clientes" | "vendas" | "compras" | "produtos" | "fornecedores" | "vendedores" | "sngpc";
+
+const ABAS: Array<[Aba, string]> = [
+  ["resumo", "Resumo"], ["clientes", "Clientes"], ["vendas", "Vendas"], ["compras", "Compras"],
+  ["produtos", "Produtos e custo"], ["fornecedores", "Fornecedores"], ["vendedores", "Vendedores"], ["sngpc", "SNGPC"],
+];
 
 const REAIS = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
 const DATA = (iso: string) => new Date(iso).toLocaleDateString("pt-BR");
+const texto = (v: unknown) => (v === null || v === undefined || v === "" ? "—" : String(v));
+const moeda = (v: unknown) => (typeof v === "number" ? REAIS.format(v) : "—");
+
+/** Tabela com busca em todas as colunas de texto. Mostra até 200 linhas por vez. */
+function Tabela({ linhas, colunas, rotulo }: { linhas: Linha[]; colunas: Array<[string, string, ((v: unknown) => string)?]>; rotulo: string }) {
+  const [busca, setBusca] = useState("");
+  const filtradas = useMemo(() => {
+    const termo = busca.trim().toLowerCase();
+    if (termo.length < 2) return linhas.slice(0, 200);
+    return linhas.filter((l) => Object.values(l).some((v) => v !== null && v !== undefined && String(v).toLowerCase().includes(termo))).slice(0, 200);
+  }, [linhas, busca]);
+  return (
+    <section aria-label={rotulo}>
+      <label className="wd-busca">
+        <span>Buscar em {rotulo.toLowerCase()} (digite pelo menos 2 caracteres)</span>
+        <input type="search" value={busca} onChange={(e) => setBusca(e.target.value)} />
+      </label>
+      <p className="wd-meta">{linhas.length.toLocaleString("pt-BR")} no envio. Mostrando até 200.</p>
+      <div className="wd-tabela-wrap">
+        <table className="wd-tabela">
+          <thead><tr>{colunas.map(([chave, nome]) => <th key={chave}>{nome}</th>)}</tr></thead>
+          <tbody>
+            {filtradas.map((l, i) => (
+              <tr key={String(l[colunas[0][0]] ?? i) + i}>
+                {colunas.map(([chave, , formata]) => <td key={chave}>{formata ? formata(l[chave]) : texto(l[chave])}</td>)}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
 
 export default function WebDecisorPainel() {
   const [dados, setDados] = useState<Dados | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [aba, setAba] = useState<Aba>("resumo");
-  const [busca, setBusca] = useState("");
 
   useEffect(() => {
     let ativo = true;
@@ -31,91 +77,81 @@ export default function WebDecisorPainel() {
     return () => { ativo = false; };
   }, []);
 
-  const clientesFiltrados = useMemo(() => {
-    if (!dados) return [];
-    const termo = busca.trim().toLowerCase();
-    if (termo.length < 2) return dados.clientes.slice(0, 100);
-    return dados.clientes.filter((c) =>
-      [c.Nome, c.Cidade, c.Telefone, c.Email, String(c.ClienteID)].some((v) => v && String(v).toLowerCase().includes(termo))
-    ).slice(0, 100);
-  }, [dados, busca]);
-
   if (erro) return <main className="wd-painel"><h1>WebDecisor</h1><p role="alert" className="wd-erro">{erro}</p></main>;
   if (!dados) return <main className="wd-painel"><h1>WebDecisor</h1><p role="status">Carregando…</p></main>;
 
+  const r = dados.resumo;
   return (
     <main className="wd-painel">
       <header className="wd-cabeca">
         <div>
           <p className="wd-kicker">Dados internos</p>
           <h1>WebDecisor</h1>
-          <p className="wd-meta">Último envio do PC: {DATA(dados.recebidoEm)}. Vendas: últimos 12 meses.</p>
+          <p className="wd-meta">Último envio do PC: {DATA(dados.recebidoEm)}. Vendas e compras: últimos 12 meses.</p>
         </div>
       </header>
 
       <nav className="wd-abas" aria-label="Seções do WebDecisor">
-        {(["resumo", "clientes", "vendas", "sngpc"] as Aba[]).map((a) => (
-          <button key={a} type="button" className="wd-aba" aria-pressed={aba === a} onClick={() => setAba(a)}>
-            {{ resumo: "Resumo", clientes: "Clientes", vendas: "Vendas", sngpc: "SNGPC" }[a]}
-          </button>
+        {ABAS.map(([valor, nome]) => (
+          <button key={valor} type="button" className="wd-aba" aria-pressed={aba === valor} onClick={() => setAba(valor)}>{nome}</button>
         ))}
       </nav>
 
       {aba === "resumo" && (
         <section className="wd-cards" aria-label="Resumo">
-          <div className="wd-card"><span>Clientes ativos</span><strong>{dados.resumo.clientes}</strong></div>
-          <div className="wd-card"><span>Vendas (12 meses)</span><strong>{dados.resumo.vendas.toLocaleString("pt-BR")}</strong></div>
-          <div className="wd-card"><span>Valor líquido</span><strong>{REAIS.format(dados.resumo.valorVendas)}</strong></div>
-          <div className="wd-card"><span>Prescrições SNGPC</span><strong>{dados.resumo.sngpc}</strong></div>
+          <div className="wd-card"><span>Clientes (ativos / total)</span><strong>{r.clientesAtivos} / {r.clientes}</strong></div>
+          <div className="wd-card"><span>Vendas (12 meses)</span><strong>{r.vendas.toLocaleString("pt-BR")}</strong></div>
+          <div className="wd-card"><span>Valor líquido vendido</span><strong>{REAIS.format(r.valorVendas)}</strong></div>
+          <div className="wd-card"><span>Compras (12 meses)</span><strong>{r.compras.toLocaleString("pt-BR")}</strong></div>
+          <div className="wd-card"><span>Produtos</span><strong>{r.produtos.toLocaleString("pt-BR")}</strong></div>
+          <div className="wd-card"><span>Fornecedores</span><strong>{r.fornecedores}</strong></div>
+          <div className="wd-card"><span>Vendedores</span><strong>{r.vendedores}</strong></div>
+          <div className="wd-card"><span>Prescrições SNGPC</span><strong>{r.sngpc}</strong></div>
         </section>
       )}
 
       {aba === "clientes" && (
-        <section aria-label="Clientes">
-          <label className="wd-busca">
-            <span>Buscar cliente (nome, cidade, telefone, e-mail ou número)</span>
-            <input type="search" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Digite pelo menos 2 letras ou números" />
-          </label>
-          <div className="wd-tabela-wrap">
-            <table className="wd-tabela">
-              <thead><tr><th>Nº</th><th>Nome</th><th>CPF</th><th>Cidade</th><th>Telefone</th><th>E-mail</th></tr></thead>
-              <tbody>
-                {clientesFiltrados.map((c) => (
-                  <tr key={c.ClienteID}>
-                    <td>{c.ClienteID}</td><td>{c.Nome}</td><td>{c.CPFMascarado}</td><td>{c.Cidade}{c.Estado ? ` / ${c.Estado}` : ""}</td><td>{c.Telefone}</td><td>{c.Email}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <p className="wd-meta">Mostrando até 100 resultados.</p>
-        </section>
+        <Tabela rotulo="Clientes" linhas={dados.clientes} colunas={[
+          ["ClienteID", "Nº"], ["Nome", "Nome"], ["Ativo", "Situação", (v) => (v === 1 || v === true ? "Ativo" : "Inativo")],
+          ["CPFMascarado", "CPF"], ["Cidade", "Cidade"], ["Estado", "UF"], ["Telefone", "Telefone"], ["Email", "E-mail"],
+        ]} />
       )}
-
       {aba === "vendas" && (
-        <section aria-label="Vendas">
-          <p className="wd-meta">Últimas 500 vendas dos 12 meses, da mais recente para a mais antiga.</p>
-          <div className="wd-tabela-wrap">
-            <table className="wd-tabela">
-              <thead><tr><th>Data</th><th>Produto</th><th>Cliente</th><th>Qtde</th><th>Valor líquido</th><th>Tipo</th></tr></thead>
-              <tbody>
-                {dados.vendas.map((v) => (
-                  <tr key={v.MovimentoID}>
-                    <td>{DATA(v.Data)}</td><td>{v.ProdutoId}</td><td>{v.ClienteID ?? "—"}</td><td>{v.Qtde}</td><td>{REAIS.format(v.ValorLiquido)}</td><td>{v.VendaOuDevolucao}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
+        <Tabela rotulo="Vendas" linhas={dados.vendas} colunas={[
+          ["Data", "Data", (v) => (typeof v === "string" ? DATA(v) : "—")], ["ProdutoId", "Produto"], ["ClienteID", "Cliente"],
+          ["Qtde", "Qtde"], ["ValorLiquido", "Valor líquido", moeda], ["ValorCusto", "Custo", moeda], ["VendaOuDevolucao", "Tipo"],
+        ]} />
       )}
-
+      {aba === "compras" && (
+        <Tabela rotulo="Compras" linhas={dados.compras} colunas={[
+          ["Data", "Data", (v) => (typeof v === "string" ? DATA(v) : "—")], ["NotaFiscalId", "Nota"], ["ProdutoID", "Produto"],
+          ["FornecedorID", "Fornecedor"], ["Qtde", "Qtde"], ["ValorLiquido", "Valor líquido", moeda], ["ValorCusto", "Custo", moeda],
+          ["CompraOuDevolucao", "Tipo"], ["Status", "Status"],
+        ]} />
+      )}
+      {aba === "produtos" && (
+        <Tabela rotulo="Produtos" linhas={dados.produtos} colunas={[
+          ["ProdutoID", "Nº"], ["Descricao", "Descrição"], ["Codbarras", "Código de barras"], ["Fabricante", "Fabricante"],
+          ["Grupo", "Grupo"], ["Ativo", "Situação", (v) => (v === 1 || v === true ? "Ativo" : "Inativo")],
+          ["CustoUnitario", "Custo unitário", moeda], ["CustoMedio", "Custo médio", moeda],
+        ]} />
+      )}
+      {aba === "fornecedores" && (
+        <Tabela rotulo="Fornecedores" linhas={dados.fornecedores} colunas={[
+          ["FornecedorID", "Nº"], ["NomeFantasia", "Nome fantasia"], ["RazaoSocial", "Razão social"], ["CNPJ", "CNPJ"],
+          ["Cidade", "Cidade"], ["UF", "UF"], ["Email", "E-mail"], ["Ativo", "Situação", (v) => (v === 1 || v === true ? "Ativo" : "Inativo")],
+        ]} />
+      )}
+      {aba === "vendedores" && (
+        <Tabela rotulo="Vendedores" linhas={dados.vendedores} colunas={[
+          ["VendedorID", "Nº"], ["Nome", "Nome"], ["CPFMascarado", "CPF"], ["Email", "E-mail"],
+          ["Ativo", "Situação", (v) => (v === 1 || v === true ? "Ativo" : "Inativo")],
+        ]} />
+      )}
       {aba === "sngpc" && (
         <section aria-label="SNGPC">
           <p className="wd-meta">
-            {dados.sngpc.length === 0
-              ? "Nenhuma prescrição de controlado registrada nesse envio."
-              : `${dados.sngpc.length} prescrições registradas.`}
+            {dados.sngpc.length === 0 ? "Nenhuma prescrição de controlado registrada nesse envio." : `${dados.sngpc.length} prescrições registradas.`}
           </p>
         </section>
       )}
