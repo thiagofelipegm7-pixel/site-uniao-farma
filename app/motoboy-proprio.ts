@@ -13,6 +13,7 @@ export type Motoboy = {
 };
 
 export type ParadaLote = {
+  preVendaId?: string;
   codigo: string;
   cliente: string;
   endereco: string;
@@ -22,6 +23,24 @@ export type ParadaLote = {
   trocoParaCentavos: number;
   entregue: boolean;
 };
+
+/** Converte um pedido pronto da fila de separação em uma parada pré-preenchida de lote. */
+export function paradaDePreVendaPronta(
+  pv: { id: string; codigo: string; totalCentavos: number },
+  bairroPadrao: string,
+): ParadaLote {
+  return {
+    preVendaId: pv.id,
+    codigo: pv.codigo,
+    cliente: "",
+    endereco: "",
+    bairro: bairroPadrao.trim(),
+    formaCobranca: "maquininha",
+    valorCobrarCentavos: Math.max(0, Math.round(pv.totalCentavos)),
+    trocoParaCentavos: 0,
+    entregue: false,
+  };
+}
 
 export type LoteMotoboy = {
   id: string;

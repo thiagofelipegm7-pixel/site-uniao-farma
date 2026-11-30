@@ -194,3 +194,21 @@
 
 .motoboy-fechamento { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; width: 100%; margin-top: 0.5rem; }
 .motoboy-fechamento input { flex: 1 1 13rem; min-height: 2.5rem; padding: 0.3rem 0.55rem; border: 1px solid #d7e0de; border-radius: 8px; font: inherit; font-size: 0.8rem; }
+
+.motoboy-prontos { display: grid; gap: 0.45rem; padding: 0.75rem; border-radius: 10px; background: #eff7f5; }
+.motoboy-prontos-titulo { font-size: 0.78rem; font-weight: 800; color: #19524d; }
+.motoboy-prontos-botoes { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.motoboy-pronto-btn {
+  min-height: 2.5rem;
+  padding: 0 0.75rem;
+  border: 1px solid #10857f;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #0e6f6a;
+  font: inherit;
+  font-size: 0.76rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+.motoboy-pronto-btn:hover { background: #d6ebe8; }
+.motoboy-pronto-btn.is-usado { border-color: #9bb8b4; background: #e9f3f2; color: #52636e; cursor: default; }

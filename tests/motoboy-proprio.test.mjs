@@ -4,6 +4,7 @@ import {
   agruparParadasPorBairro,
   linkRotaGoogleMaps,
   linkWhatsappMotoboy,
+  paradaDePreVendaPronta,
   resumoAcertoLote,
 } from "../app/motoboy-proprio.ts";
 
@@ -99,4 +100,17 @@ test("linkRotaGoogleMaps e linkWhatsappMotoboy incluem paradas e telefone normal
   assert.ok(whats.startsWith("https://wa.me/5531988776655?text="));
   assert.ok(decodeURIComponent(whats).includes("#B201"));
   assert.ok(decodeURIComponent(whats).includes("Levar troco:"));
+});
+
+test("paradaDePreVendaPronta converte pedido pronto da separação em parada de lote", () => {
+  const parada = paradaDePreVendaPronta(
+    { id: "11111111-1111-4111-8111-111111111111", codigo: "UF99", totalCentavos: 6450 },
+    "Nações Unidas",
+  );
+  assert.equal(parada.preVendaId, "11111111-1111-4111-8111-111111111111");
+  assert.equal(parada.codigo, "UF99");
+  assert.equal(parada.bairro, "Nações Unidas");
+  assert.equal(parada.formaCobranca, "maquininha");
+  assert.equal(parada.valorCobrarCentavos, 6450);
+  assert.equal(parada.entregue, false);
 });
