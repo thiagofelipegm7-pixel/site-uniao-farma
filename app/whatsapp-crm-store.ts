@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { UNITS } from "./site-config";
 import { operadoresStaff } from "./staff-auth";
-import { sendWhatsAppText, type MensagemCrmWhatsApp } from "./whatsapp-cloud";
+import { provedorWhatsApp, sendWhatsAppText, type MensagemCrmWhatsApp } from "./whatsapp-cloud";
 
 export const ESTADOS_CRM = ["novo", "em_atendimento", "aguardando", "aguardando_loja", "encerrado"] as const;
 export type EstadoCrm = (typeof ESTADOS_CRM)[number];
@@ -123,7 +123,11 @@ export function modoCrm(url: URL): ModoCrm {
 }
 
 export function envioCrmDisponivel(modo: ModoCrm) {
-  return modo === "demo" || Boolean(process.env.WHATSAPP_ACCESS_TOKEN?.trim());
+  const credencial = provedorWhatsApp() === "360dialog"
+    ? process.env.WHATSAPP_360DIALOG_API_KEY?.trim() || process.env.WHATSAPP_360DIALOG_API_KEY_NACOES?.trim() ||
+      process.env.WHATSAPP_360DIALOG_API_KEY_FATIMA?.trim() || process.env.WHATSAPP_360DIALOG_API_KEY_ITACOLOMI?.trim()
+    : process.env.WHATSAPP_ACCESS_TOKEN?.trim();
+  return modo === "demo" || Boolean(credencial);
 }
 
 async function prepararBanco(db: BancoCrm) {

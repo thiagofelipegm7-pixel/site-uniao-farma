@@ -2,21 +2,19 @@
 
 ## 360dialog (inclui Coexistência)
 
-O CRM aceita webhooks de mensagens, ecos enviados pelo app do celular (`smb_message_echoes`), sincronização de contatos (`smb_app_state_sync`) e lotes de histórico quando o provedor os encaminhar. O envio de respostas usa `https://waba-v2.360dialog.io/messages` e a chave secreta do canal.
+O CRM aceita mensagens recebidas, ecos enviados pelo WhatsApp Business no celular (`smb_message_echoes`), sincronização de contatos (`smb_app_state_sync`) e lotes de histórico quando o provedor os encaminhar. As respostas do CRM são enviadas pela API do canal 360dialog.
 
-No Cloudflare Worker, configure como secrets:
+No Cloudflare Worker, configure em **Production**:
 
 - `WHATSAPP_PROVIDER=360dialog`
-- `WHATSAPP_360DIALOG_API_KEY_NACOES` com a API key do canal Nações Unidas (use variáveis equivalentes para outras unidades). `WHATSAPP_360DIALOG_API_KEY` pode ser usada quando houver apenas um canal.
-- `WHATSAPP_360DIALOG_WEBHOOK_SECRET` com um segredo aleatório longo, criado para este webhook.
-- `WHATSAPP_PHONE_ID_NACOES` com o Phone Number ID mostrado no 360dialog Hub.
+- `WHATSAPP_360DIALOG_API_KEY_NACOES` com a chave do canal Nações Unidas; use variáveis equivalentes para outras unidades. Se houver apenas um canal, pode usar `WHATSAPP_360DIALOG_API_KEY`.
+- `WHATSAPP_360DIALOG_WEBHOOK_SECRET` com um segredo aleatório longo.
+- `WHATSAPP_PHONE_ID_NACOES` com o Phone Number ID do canal.
 - `CRM_WHATSAPP_ENABLED=on`
 
-No 360dialog Hub, abra o canal da unidade, edite **Channel Webhook**, informe `https://xn--uniofarmasabar-8gbu.com.br/api/whatsapp/webhook` e configure o cabeçalho adicional `x-uniao-farma-webhook-secret` com o mesmo segredo. Se usar Multi-Webhook, adicione esse URL como destino e inclua o mesmo cabeçalho. Ative o envio dos eventos da conta e teste o webhook antes de conectar o número.
+No 360dialog Hub, configure o Channel Webhook para `https://xn--uniofarmasabar-8gbu.com.br/api/whatsapp/webhook` e inclua o cabeçalho adicional `x-uniao-farma-webhook-secret` com o mesmo segredo do Worker. Se usar Multi-Webhook, adicione esse endereço e o cabeçalho ao destino.
 
-Não envie a API key nem o segredo pelo CRM, GitHub ou chat. A API key é específica do canal. O webhook só aceita requisições com o cabeçalho secreto configurado.
-
-Para Coexistência, use no 360dialog o fluxo próprio **WhatsApp Business app / Coexistence**. O webhook de número recebe mensagens e ecos do celular depois que a URL estiver configurada. A documentação da 360dialog diz que clientes diretos podem precisar sincronizar/consultar o histórico pelo Hub; eventos históricos enviados ao webhook são importados sem marcar as conversas antigas como não lidas. A ativação pode desvincular dispositivos complementares do WhatsApp Business.
+Ative a Coexistência pelo fluxo próprio do 360dialog. Depois de conectar, confirme mensagens e ecos no CRM. A API key é específica do canal; não a coloque no GitHub nem a envie pelo chat. Clientes diretos podem precisar sincronizar o histórico pelo Hub.
 
 ## Meta Cloud API direta
 

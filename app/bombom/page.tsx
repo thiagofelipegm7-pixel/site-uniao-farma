@@ -3,9 +3,9 @@ import BombomPageClient from "./BombomPageClient";
 import { unitFromLojaParam } from "./loja-campanha";
 
 export const metadata: Metadata = {
-  title: { absolute: "Obrigado por comprar com a União Farma" },
+  title: { absolute: "Obrigado pela compra!" },
   description:
-    "Página do cartão entregue com um bombom. Entre no grupo de ofertas no WhatsApp da União Farma em Sabará.",
+    "Página do cartão entregue com um bombom. Entre no grupo e receba ofertas que só saem por lá, direto no WhatsApp da União Farma em Sabará.",
   robots: { index: false, follow: false },
 };
 

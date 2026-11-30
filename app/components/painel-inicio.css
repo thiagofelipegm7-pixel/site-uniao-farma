@@ -47,3 +47,18 @@
 .nav-interna a.nav-interna-marca small { margin: 0; }
 .nav-interna a.nav-interna-marca { padding-block: 0.5rem; }
 @media (max-width: 520px) { .nav-interna a.nav-interna-marca .marca-uf.marca-uf--claro .marca-uf-nome { font-size: 1.25rem; } .nav-interna a.nav-interna-marca small { display: none; } }
+
+.painel-inicio .visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+.painel-inicio .pi-loja-pendente {
+  min-height: 2.75rem;
+}

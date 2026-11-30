@@ -407,7 +407,14 @@ test("Fátima e Itacolomi voltam aos buscadores, com canonical e schema da próp
     assert.match(html, /Grupo de Ofertas no WhatsApp/, `${unit.pathname} mantém o grupo de ofertas`);
     assert.match(html, /Falar no WhatsApp/, `${unit.pathname} WhatsApp de contato geral`);
     assert.match(html, /Ligar[\s\S]{0,30}\(31\)/, `${unit.pathname} telefone`);
+    assert.match(html, /Estamos trabalhando para trazer o estoque desta loja para o site/, `${unit.pathname} aviso de estoque`);
+    assert.match(html, /peça pelo WhatsApp da loja que a gente confere pra você/, `${unit.pathname} convite do aviso`);
+    assert.match(html, /Falar no WhatsApp da loja/, `${unit.pathname} botão do aviso`);
+    assert.match(html, /Perguntas frequentes da loja/, `${unit.pathname} mantém o FAQ`);
+    assert.match(html, />Entrega</, `${unit.pathname} mantém o bloco de entrega`);
   }
+  const nacoes = await (await render("/nacoes-unidas")).text();
+  assert.doesNotMatch(nacoes, /Estamos trabalhando para trazer o estoque desta loja para o site/, "Nações Unidas não mostra o aviso");
   const mapa = await (await render("/sitemap.xml")).text();
   assert.match(mapa, /\/fatima</, "Fátima no mapa do site");
   assert.match(mapa, /\/itacolomi</, "Itacolomi no mapa do site");
@@ -503,12 +510,19 @@ test("a página /bombom da campanha do cartão abre com noindex, WhatsApp e ofer
   const sitemap = await mapa.text();
 
   assert.match(html, /noindex/i);
-  assert.match(html, /Um docinho pra adoçar seu dia/);
-  assert.match(html, /Obrigado por comprar com a União Farma/);
+  assert.match(html, /Obrigado pela compra!/);
+  assert.match(html, /ofertas que só saem por lá/);
   assert.match(html, /Entrar no grupo de ofertas do WhatsApp/);
-  assert.match(html, /grupo de ofertas no WhatsApp/);
+  assert.match(html, /Só 1 a 3 ofertas por dia, sem spam/);
   assert.match(html, /chat\.whatsapp\.com\/GTqeJJk46N4KnJWGDGtfIp/);
   assert.match(html, /data-track-event="offers_group_click"/);
+  assert.match(html, /data-track-position="topo"/);
+  assert.match(html, /data-track-position="fixo"/);
+  assert.match(html, /data-track-placement="cta_topo"/);
+  assert.match(html, /data-track-placement="cta_fixo"/);
+  assert.match(html, /Um gostinho do que sai no grupo/);
+  assert.match(html, /Grupo oficial da União Farma Sabará/);
+  assert.doesNotMatch(html, /shop-header|cab-fixo|Buscar na União Farma/i);
   assert.doesNotMatch(html, /benefício|beneficio|frete grátis|frete gratis/i);
   assert.match(html, /Ver todas as ofertas/);
   assert.match(html, /href="\/ofertas"/);
@@ -522,5 +536,5 @@ test("a página /bombom da campanha do cartão abre com noindex, WhatsApp e ofer
   assert.match(comLojaHtml, /Você comprou na loja[\s\S]{0,30}Nações Unidas/);
   assert.match(comLojaHtml, /chat\.whatsapp\.com\/GTqeJJk46N4KnJWGDGtfIp/);
   const cards = comLojaHtml.match(/class="offer-consult-card"/g) ?? [];
-  assert.ok(cards.length >= 8 && cards.length <= 12, `esperava 8 a 12 ofertas, veio ${cards.length}`);
+  assert.equal(cards.length, 6, `esperava 6 ofertas, veio ${cards.length}`);
 });

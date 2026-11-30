@@ -914,9 +914,13 @@ body:has(.nav-interna) { background: #ffffff; }
 @keyframes pf-barra-corre { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
 .painel-fotos .pf-atualizado { margin: 0 0 12px; font-size: 13px; color: #666666; }
 @media (prefers-reduced-motion: reduce) { .painel-fotos .pf-barra-atualiza::after { animation: none; width: 100%; opacity: 0.4; } }
-/* Na área interna, o logo fica só com "União Farma" e o selo EQUIPE. O logo do site público não muda. */
+/* Na área interna, o logo traz o nome e o selo "Drogaria e Perfumaria". O logo do site público não muda. */
 @layer design {
-  html body .nav-interna .marca-uf-pe { display: none !important; }
+  html body .nav-interna .marca-uf-pe {
+    display: inline-flex !important;
+    background: #e4f6f3 !important;
+    color: #0b3b36 !important;
+  }
 }
 /* No celular, o botão "Recolher" não existe (a faixa do topo rola de lado). */
 @layer design {

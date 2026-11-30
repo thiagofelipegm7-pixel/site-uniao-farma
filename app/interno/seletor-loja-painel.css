@@ -1,0 +1,192 @@
+@layer base-direcao {
+  html body .aviso-estoque-painel {
+    display: grid;
+    gap: 0.5rem;
+    margin: 1rem;
+    padding: 1rem 1.1rem;
+    border-radius: 12px;
+    background: #ffe600;
+    color: #000;
+  }
+
+  html body .aviso-estoque-painel p {
+    margin: 0;
+    color: #000;
+    font-size: 1rem;
+    line-height: 1.45;
+  }
+}
+
+/* O seletor fica dentro do bloco do logo, na linha do subtítulo. */
+html body .nav-interna-topo {
+  padding: 4px 0 14px;
+  border-bottom: 1px solid #ececec;
+  margin-bottom: 4px;
+}
+
+html body .nav-interna-marca-bloco {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  column-gap: 6px;
+  row-gap: 0;
+}
+
+html body .nav-interna .nav-interna-topo .nav-interna-marca {
+  width: auto !important;
+  max-width: 100%;
+  padding: 0 2px 0 4px !important;
+  margin: 0 !important;
+  border-bottom: 0 !important;
+  grid-column: 1;
+  grid-row: 1;
+}
+
+html body .nav-interna .marca-uf-pe {
+  padding: 0.2rem 0.45rem !important;
+  font-size: 0.5625rem !important;
+}
+
+html body .nav-interna .seletor-loja-painel {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  z-index: 20;
+  grid-column: 2;
+  grid-row: 1;
+  align-self: end;
+  margin-bottom: 1px;
+}
+
+html body .nav-interna .seletor-loja-painel-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  min-height: 1.5rem;
+  padding: 0.15rem 0.4rem 0.15rem 0.5rem;
+  border: 0;
+  border-radius: 999px;
+  background: #0b3b36;
+  color: #ffffff;
+  font: inherit;
+  font-size: 0.625rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+html body .nav-interna .seletor-loja-painel-chip:hover {
+  background: #14736b;
+}
+
+html body .nav-interna .seletor-loja-painel-chip:focus-visible {
+  outline: 3px solid #14736b;
+  outline-offset: 2px;
+}
+
+html body .nav-interna .seletor-loja-painel-inicial {
+  display: none;
+}
+
+html body .nav-interna .seletor-loja-painel-seta {
+  flex: none;
+  opacity: 0.85;
+}
+
+html body .nav-interna .seletor-loja-painel-menu {
+  position: fixed;
+  z-index: 200;
+  display: grid;
+  min-width: 13rem;
+  padding: 0.3rem;
+  border-radius: 12px;
+  background: #ffffff;
+  box-shadow: 0 8px 24px rgba(11, 59, 54, 0.16), 0 0 0 1px #d3e2df;
+}
+
+html body .nav-interna .seletor-loja-painel-menu button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 2.25rem;
+  padding: 0 0.7rem;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #0b3b36;
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+
+html body .nav-interna .seletor-loja-painel-menu button:hover {
+  background: #eaf4f2;
+}
+
+html body .nav-interna .seletor-loja-painel-menu button:focus-visible {
+  background: #eaf4f2;
+  outline: 3px solid #14736b;
+  outline-offset: 2px;
+}
+
+html body .nav-interna .seletor-loja-painel-menu button.is-ativa {
+  font-weight: 800;
+}
+
+html body .nav-interna:has(.seletor-loja-painel--aberto),
+html body .nav-interna--recolhida:has(.seletor-loja-painel--aberto) {
+  overflow: visible !important;
+  overflow-x: visible !important;
+  overflow-y: visible !important;
+}
+
+/* Menu recolhido: o logo some, e o chip vira só a inicial, com o menu à direita. */
+@media (min-width: 861px) {
+  html body .nav-interna--recolhida .nav-interna-topo {
+    padding: 0 0 12px;
+    display: flex;
+    justify-content: center;
+  }
+
+  html body .nav-interna--recolhida .nav-interna-marca-bloco {
+    justify-content: center;
+    width: 100%;
+  }
+
+  html body .nav-interna--recolhida .seletor-loja-painel-nome,
+  html body .nav-interna--recolhida .seletor-loja-painel-seta {
+    display: none;
+  }
+
+  html body .nav-interna--recolhida .seletor-loja-painel-inicial {
+    display: inline;
+    font-size: 0.75rem;
+    font-weight: 800;
+  }
+
+  html body .nav-interna--recolhida .seletor-loja-painel-chip {
+    min-height: 2rem;
+    width: 2rem;
+    padding: 0;
+    justify-content: center;
+  }
+
+}
+
+@media (max-width: 860px) {
+  html body .nav-interna .seletor-loja-painel-chip {
+    min-height: 1.75rem;
+    font-size: 0.6875rem;
+  }
+}

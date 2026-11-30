@@ -29,7 +29,7 @@ function diaDeBrasilia(agora = Date.now()) {
   return new Date(agora - 3 * 3_600_000).toISOString().slice(0, 10);
 }
 
-async function gravar(tipo: "busca" | "receita", resultado: string) {
+async function gravar(tipo: "busca" | "receita" | "atendente", resultado: string) {
   try {
     const db = banco();
     if (!db) return;
@@ -44,7 +44,7 @@ async function gravar(tipo: "busca" | "receita", resultado: string) {
 }
 
 /** Conta um uso sem atrasar a resposta (waitUntil quando existir). */
-export function registrarUsoIA(tipo: "busca" | "receita", resultado: string | undefined) {
+export function registrarUsoIA(tipo: "busca" | "receita" | "atendente", resultado: string | undefined) {
   if (!resultado) return;
   const promessa = gravar(tipo, resultado);
   try {
