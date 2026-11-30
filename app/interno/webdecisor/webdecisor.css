@@ -17,3 +17,30 @@
 .wd-tabela { width: 100%; border-collapse: collapse; font-size: .92rem; }
 .wd-tabela th, .wd-tabela td { padding: 10px 12px; text-align: left; border-bottom: 2px solid #111; white-space: nowrap; }
 .wd-tabela th { background: #ffd60a; }
+
+/* Busca geral, filtros e tabela organizada */
+.wd-busca-global { display: grid; gap: 8px; padding: 14px 16px; border: 3px solid #111; border-radius: 18px; background: #fff; box-shadow: 4px 4px 0 #111; position: sticky; top: 0; z-index: 5; }
+.wd-busca-global > label { font-weight: 700; font-size: .95rem; }
+.wd-busca-campo { display: flex; gap: 8px; align-items: center; }
+.wd-busca-campo input { flex: 1; min-height: 50px; padding: 0 16px; border: 3px solid #111; border-radius: 999px; font: inherit; font-size: 1rem; }
+.wd-limpar { min-height: 46px; padding: 0 16px; border: 3px solid #111; border-radius: 999px; background: #fff; font-weight: 600; }
+.wd-resultados-chips { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; margin: 0; padding: 0; }
+.wd-chip { min-height: 40px; padding: 4px 14px; border: 3px solid #111; border-radius: 999px; background: #fff; font-weight: 600; font-size: .9rem; }
+.wd-chip[aria-pressed="true"] { background: #ffd60a; }
+.wd-situacao { display: flex; flex-wrap: wrap; gap: 8px; }
+.wd-secao { display: grid; gap: 10px; }
+.wd-resumo-linha { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+.wd-vazio { padding: 18px; border: 3px dashed #111; border-radius: 16px; background: #fff; font-weight: 600; text-align: center; }
+.wd-tabela-wrap { max-height: 70vh; overflow: auto; border: 3px solid #111; border-radius: 16px; background: #fff; }
+.wd-tabela thead th { position: sticky; top: 0; z-index: 2; background: #ffd60a; border-bottom: 3px solid #111; padding: 0; }
+.wd-ordenar { display: block; width: 100%; min-height: 44px; padding: 10px 12px; text-align: left; background: transparent; border: 0; font: inherit; font-weight: 700; cursor: pointer; white-space: nowrap; }
+.wd-ordenar:hover { background: #ffe14d; }
+.wd-tabela tbody tr:nth-child(even) { background: #fff8d6; }
+.wd-tabela tbody tr:hover { background: #ffeaa0; }
+.wd-tabela td { font-size: .92rem; }
+.wd-tabela th.wd-num, .wd-tabela td.wd-num { text-align: right; font-variant-numeric: tabular-nums; }
+.wd-tabela th.wd-num .wd-ordenar { text-align: right; }
+.wd-tabela td { max-width: 320px; overflow: hidden; text-overflow: ellipsis; }
+.wd-aba { min-height: 46px; }
+.wd-meta { font-size: .95rem; }
+@media (max-width: 610px) { .wd-busca-global { position: static; } .wd-tabela-wrap { max-height: 60vh; } }

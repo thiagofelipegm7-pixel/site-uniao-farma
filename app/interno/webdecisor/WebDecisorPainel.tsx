@@ -18,44 +18,144 @@ type Dados = {
   lojas?: Linha[];
 };
 type Aba = "resumo" | "clientes" | "vendas" | "compras" | "produtos" | "fornecedores" | "vendedores" | "lojas" | "sngpc";
-
-const ABAS: Array<[Aba, string]> = [
-  ["resumo", "Resumo"], ["clientes", "Clientes"], ["vendas", "Vendas"], ["compras", "Compras"],
-  ["produtos", "Produtos e custo"], ["fornecedores", "Fornecedores"], ["vendedores", "Vendedores"], ["lojas", "Lojas"], ["sngpc", "SNGPC"],
-];
+type Coluna = { chave: string; nome: string; formata?: (v: unknown) => string; numero?: boolean };
+type Situacao = "todos" | "ativos" | "inativos";
 
 const REAIS = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
 const DATA = (iso: string) => new Date(iso).toLocaleDateString("pt-BR");
 const texto = (v: unknown) => (v === null || v === undefined || v === "" ? "—" : String(v));
 const moeda = (v: unknown) => (typeof v === "number" ? REAIS.format(v) : "—");
+const data = (v: unknown) => (typeof v === "string" && v ? DATA(v) : "—");
+const ativo = (v: unknown) => (v === 1 || v === true ? "Ativo" : "Inativo");
+const ehAtivo = (l: Linha) => l.Ativo === 1 || l.Ativo === true;
+const numero = (v: unknown) => (typeof v === "number" ? v.toLocaleString("pt-BR") : "—");
 
-/** Tabela com busca em todas as colunas de texto. Mostra até 200 linhas por vez. */
-function Tabela({ linhas, colunas, rotulo }: { linhas: Linha[]; colunas: Array<[string, string, ((v: unknown) => string)?]>; rotulo: string }) {
-  const [busca, setBusca] = useState("");
+const ABAS: Array<{ id: Aba; nome: string; temSituacao?: boolean }> = [
+  { id: "resumo", nome: "Resumo" },
+  { id: "clientes", nome: "Clientes", temSituacao: true },
+  { id: "vendas", nome: "Vendas" },
+  { id: "compras", nome: "Compras" },
+  { id: "produtos", nome: "Produtos e custo", temSituacao: true },
+  { id: "fornecedores", nome: "Fornecedores", temSituacao: true },
+  { id: "vendedores", nome: "Vendedores", temSituacao: true },
+  { id: "lojas", nome: "Lojas" },
+  { id: "sngpc", nome: "SNGPC" },
+];
+
+const COLUNAS: Partial<Record<Aba, Coluna[]>> = {
+  clientes: [
+    { chave: "ClienteID", nome: "Nº", numero: true }, { chave: "Nome", nome: "Nome" }, { chave: "Ativo", nome: "Situação", formata: ativo },
+    { chave: "CPFMascarado", nome: "CPF" }, { chave: "DataNascimento", nome: "Nascimento", formata: data }, { chave: "Sexo", nome: "Sexo" },
+    { chave: "Endereco", nome: "Endereço" }, { chave: "Cidade", nome: "Cidade" }, { chave: "Estado", nome: "UF" },
+    { chave: "Telefone", nome: "Telefone" }, { chave: "Email", nome: "E-mail" },
+  ],
+  vendas: [
+    { chave: "Data", nome: "Data", formata: data }, { chave: "ProdutoId", nome: "Produto", numero: true }, { chave: "ClienteID", nome: "Cliente", numero: true },
+    { chave: "Qtde", nome: "Qtde", numero: true }, { chave: "ValorLiquido", nome: "Valor líquido", formata: moeda, numero: true },
+    { chave: "ValorCusto", nome: "Custo", formata: moeda, numero: true }, { chave: "CMV", nome: "CMV", formata: moeda, numero: true },
+    { chave: "FormaPagamento", nome: "Pagamento" }, { chave: "Caixa", nome: "Caixa", numero: true }, { chave: "Entregador", nome: "Entregador" },
+    { chave: "Convenio", nome: "Convênio" }, { chave: "VendaOuDevolucao", nome: "Tipo" },
+  ],
+  compras: [
+    { chave: "Data", nome: "Data", formata: data }, { chave: "NotaFiscalId", nome: "Nota", numero: true }, { chave: "ProdutoID", nome: "Produto", numero: true },
+    { chave: "FornecedorID", nome: "Fornecedor", numero: true }, { chave: "Qtde", nome: "Qtde", numero: true },
+    { chave: "ValorLiquido", nome: "Valor líquido", formata: moeda, numero: true }, { chave: "ValorCusto", nome: "Custo", formata: moeda, numero: true },
+    { chave: "CompraOuDevolucao", nome: "Tipo" }, { chave: "Status", nome: "Status" },
+  ],
+  produtos: [
+    { chave: "ProdutoID", nome: "Nº", numero: true }, { chave: "Descricao", nome: "Descrição" }, { chave: "Codigos", nome: "Códigos de barras (todos)" },
+    { chave: "Fabricante", nome: "Fabricante" }, { chave: "Grupo", nome: "Grupo" }, { chave: "Categoria", nome: "Categoria" },
+    { chave: "Laboratorio", nome: "Laboratório" }, { chave: "PrincipioAtivo", nome: "Princípio ativo" },
+    { chave: "EstoqueMinimo", nome: "Estoque mínimo", numero: true }, { chave: "Ativo", nome: "Situação", formata: ativo },
+    { chave: "CustoUnitario", nome: "Custo unitário", formata: moeda, numero: true }, { chave: "CustoMedio", nome: "Custo médio", formata: moeda, numero: true },
+  ],
+  fornecedores: [
+    { chave: "FornecedorID", nome: "Nº", numero: true }, { chave: "NomeFantasia", nome: "Nome fantasia" }, { chave: "RazaoSocial", nome: "Razão social" },
+    { chave: "CNPJ", nome: "CNPJ" }, { chave: "Cidade", nome: "Cidade" }, { chave: "UF", nome: "UF" }, { chave: "Email", nome: "E-mail" },
+    { chave: "Ativo", nome: "Situação", formata: ativo },
+  ],
+  vendedores: [
+    { chave: "VendedorID", nome: "Nº", numero: true }, { chave: "Nome", nome: "Nome" }, { chave: "CPFMascarado", nome: "CPF" },
+    { chave: "Email", nome: "E-mail" }, { chave: "Ativo", nome: "Situação", formata: ativo },
+  ],
+  lojas: [
+    { chave: "CodigoLoja", nome: "Nº", numero: true }, { chave: "NomeLoja", nome: "Loja" }, { chave: "RazaoSocial", nome: "Razão social" },
+    { chave: "CNPJ", nome: "CNPJ" }, { chave: "Endereco", nome: "Endereço" }, { chave: "Numero", nome: "Nº" }, { chave: "Bairro", nome: "Bairro" },
+    { chave: "Cidade", nome: "Cidade" }, { chave: "Estado", nome: "UF" }, { chave: "Cep", nome: "CEP" },
+  ],
+};
+
+const CHAVES_DAS_ABAS: Array<Exclude<Aba, "resumo" | "sngpc">> = ["clientes", "vendas", "compras", "produtos", "fornecedores", "vendedores", "lojas"];
+
+/** Tabela com busca, filtro de situação, ordenação por coluna e cabeçalho fixo. */
+function Tabela({ aba, linhas, busca, situacao, rotulo }: { aba: Aba; linhas: Linha[]; busca: string; situacao: Situacao; rotulo: string }) {
+  const colunas = COLUNAS[aba] ?? [];
+  const [ordem, setOrdem] = useState<{ chave: string; sentido: 1 | -1 } | null>(null);
+
   const filtradas = useMemo(() => {
     const termo = busca.trim().toLowerCase();
-    if (termo.length < 2) return linhas.slice(0, 200);
-    return linhas.filter((l) => Object.values(l).some((v) => v !== null && v !== undefined && String(v).toLowerCase().includes(termo))).slice(0, 200);
-  }, [linhas, busca]);
+    let lista = linhas;
+    if (situacao !== "todos") lista = lista.filter((l) => (situacao === "ativos" ? ehAtivo(l) : !ehAtivo(l)));
+    if (termo.length >= 2) {
+      lista = lista.filter((l) => Object.values(l).some((v) => v !== null && v !== undefined && String(v).toLowerCase().includes(termo)));
+    }
+    if (ordem) {
+      lista = [...lista].sort((a, b) => {
+        const va = a[ordem.chave]; const vb = b[ordem.chave];
+        if (va === vb) return 0;
+        if (va === null || va === undefined) return 1;
+        if (vb === null || vb === undefined) return -1;
+        if (typeof va === "number" && typeof vb === "number") return (va - vb) * ordem.sentido;
+        return String(va).localeCompare(String(vb), "pt-BR", { numeric: true }) * ordem.sentido;
+      });
+    }
+    return lista;
+  }, [linhas, busca, situacao, ordem]);
+
+  const mostradas = filtradas.slice(0, 200);
+  const alternarOrdem = (chave: string) => {
+    setOrdem((atual) => (atual?.chave === chave ? (atual.sentido === 1 ? { chave, sentido: -1 } : null) : { chave, sentido: 1 }));
+  };
+
   return (
-    <section aria-label={rotulo}>
-      <label className="wd-busca">
-        <span>Buscar em {rotulo.toLowerCase()} (digite pelo menos 2 caracteres)</span>
-        <input type="search" value={busca} onChange={(e) => setBusca(e.target.value)} />
-      </label>
-      <p className="wd-meta">{linhas.length.toLocaleString("pt-BR")} no envio. Mostrando até 200.</p>
-      <div className="wd-tabela-wrap">
-        <table className="wd-tabela">
-          <thead><tr>{colunas.map(([chave, nome]) => <th key={chave}>{nome}</th>)}</tr></thead>
-          <tbody>
-            {filtradas.map((l, i) => (
-              <tr key={String(l[colunas[0][0]] ?? i) + i}>
-                {colunas.map(([chave, , formata]) => <td key={chave}>{formata ? formata(l[chave]) : texto(l[chave])}</td>)}
-              </tr>
-            ))}
-          </tbody>
-        </table>
+    <section aria-label={rotulo} className="wd-secao">
+      <div className="wd-resumo-linha">
+        <p className="wd-meta">
+          <strong>{filtradas.length.toLocaleString("pt-BR")}</strong> de {linhas.length.toLocaleString("pt-BR")} registros
+          {filtradas.length > 200 ? " · mostrando os 200 primeiros" : ""}
+        </p>
       </div>
+      {filtradas.length === 0 ? (
+        <p className="wd-vazio" role="status">Nenhum registro encontrado com esses filtros.</p>
+      ) : (
+        <div className="wd-tabela-wrap">
+          <table className="wd-tabela">
+            <thead>
+              <tr>
+                {colunas.map((c) => {
+                  const ativa = ordem?.chave === c.chave;
+                  return (
+                    <th key={c.chave} scope="col" className={c.numero ? "wd-num" : undefined} aria-sort={ativa ? (ordem!.sentido === 1 ? "ascending" : "descending") : "none"}>
+                      <button type="button" className="wd-ordenar" onClick={() => alternarOrdem(c.chave)}>
+                        {c.nome}<span aria-hidden="true">{ativa ? (ordem!.sentido === 1 ? " ▲" : " ▼") : ""}</span>
+                      </button>
+                    </th>
+                  );
+                })}
+              </tr>
+            </thead>
+            <tbody>
+              {mostradas.map((l, i) => (
+                <tr key={`${String(l[colunas[0].chave])}-${i}`}>
+                  {colunas.map((c) => (
+                    <td key={c.chave} className={c.numero ? "wd-num" : undefined}>{c.formata ? c.formata(l[c.chave]) : texto(l[c.chave])}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </section>
   );
 }
@@ -64,6 +164,8 @@ export default function WebDecisorPainel() {
   const [dados, setDados] = useState<Dados | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [aba, setAba] = useState<Aba>("resumo");
+  const [busca, setBusca] = useState("");
+  const [situacao, setSituacao] = useState<Situacao>("todos");
 
   useEffect(() => {
     let ativo = true;
@@ -78,89 +180,95 @@ export default function WebDecisorPainel() {
     return () => { ativo = false; };
   }, []);
 
+  // Contagem de resultados da busca em cada seção, para mostrar onde a palavra aparece.
+  const porSecao = useMemo(() => {
+    if (!dados) return {} as Record<string, number>;
+    const termo = busca.trim().toLowerCase();
+    if (termo.length < 2) return {} as Record<string, number>;
+    const contar = (lista: Linha[] = []) => lista.filter((l) => Object.values(l).some((v) => v !== null && v !== undefined && String(v).toLowerCase().includes(termo))).length;
+    return {
+      clientes: contar(dados.clientes), vendas: contar(dados.vendas), compras: contar(dados.compras),
+      produtos: contar(dados.produtos), fornecedores: contar(dados.fornecedores), vendedores: contar(dados.vendedores), lojas: contar(dados.lojas),
+    } as Record<string, number>;
+  }, [dados, busca]);
+
   if (erro) return <main className="wd-painel"><h1>WebDecisor</h1><p role="alert" className="wd-erro">{erro}</p></main>;
   if (!dados) return <main className="wd-painel"><h1>WebDecisor</h1><p role="status">Carregando…</p></main>;
 
   const r = dados.resumo;
+  const linhasDaAba = (id: Exclude<Aba, "resumo" | "sngpc">): Linha[] => {
+    if (id === "lojas") return dados.lojas ?? [];
+    return dados[id] ?? [];
+  };
+  const temBusca = busca.trim().length >= 2;
+
   return (
     <main className="wd-painel">
       <header className="wd-cabeca">
         <div>
-          <p className="wd-kicker">Dados internos</p>
+          <p className="wd-kicker">Dados internos · acesso restrito</p>
           <h1>WebDecisor</h1>
           <p className="wd-meta">Último envio do PC: {DATA(dados.recebidoEm)}. Vendas e compras: últimos 12 meses.</p>
         </div>
       </header>
 
+      <div className="wd-busca-global" role="search">
+        <label htmlFor="wd-busca-geral">Buscar em tudo</label>
+        <div className="wd-busca-campo">
+          <input id="wd-busca-geral" type="search" value={busca} onChange={(e) => setBusca(e.target.value)}
+            placeholder="Nome, código, cidade, telefone, CNPJ, código de barras…" autoComplete="off" />
+          {busca && <button type="button" className="wd-limpar" onClick={() => setBusca("")} aria-label="Limpar busca">Limpar</button>}
+        </div>
+        {temBusca && (
+          <ul className="wd-resultados-chips" aria-label="Onde a busca aparece">
+            {CHAVES_DAS_ABAS.map((id) => (
+              <li key={id}>
+                <button type="button" className="wd-chip" onClick={() => setAba(id)} aria-pressed={aba === id}>
+                  {ABAS.find((a) => a.id === id)?.nome}: <strong>{porSecao[id] ?? 0}</strong>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
       <nav className="wd-abas" aria-label="Seções do WebDecisor">
-        {ABAS.map(([valor, nome]) => (
-          <button key={valor} type="button" className="wd-aba" aria-pressed={aba === valor} onClick={() => setAba(valor)}>{nome}</button>
+        {ABAS.map((a) => (
+          <button key={a.id} type="button" className="wd-aba" aria-pressed={aba === a.id} onClick={() => setAba(a.id)}>{a.nome}</button>
         ))}
       </nav>
+
+      {ABAS.find((a) => a.id === aba)?.temSituacao && (
+        <div className="wd-situacao" role="group" aria-label="Filtrar por situação">
+          {(["todos", "ativos", "inativos"] as Situacao[]).map((s) => (
+            <button key={s} type="button" className="wd-chip" aria-pressed={situacao === s} onClick={() => setSituacao(s)}>
+              {s === "todos" ? "Todos" : s === "ativos" ? "Só ativos" : "Só inativos"}
+            </button>
+          ))}
+        </div>
+      )}
 
       {aba === "resumo" && (
         <section className="wd-cards" aria-label="Resumo">
           <div className="wd-card"><span>Clientes (ativos / total)</span><strong>{r.clientesAtivos} / {r.clientes}</strong></div>
-          <div className="wd-card"><span>Vendas (12 meses)</span><strong>{r.vendas.toLocaleString("pt-BR")}</strong></div>
+          <div className="wd-card"><span>Vendas (12 meses)</span><strong>{numero(r.vendas)}</strong></div>
           <div className="wd-card"><span>Valor líquido vendido</span><strong>{REAIS.format(r.valorVendas)}</strong></div>
-          <div className="wd-card"><span>Compras (12 meses)</span><strong>{r.compras.toLocaleString("pt-BR")}</strong></div>
-          <div className="wd-card"><span>Produtos</span><strong>{r.produtos.toLocaleString("pt-BR")}</strong></div>
+          <div className="wd-card"><span>Compras (12 meses)</span><strong>{numero(r.compras)}</strong></div>
+          <div className="wd-card"><span>Produtos</span><strong>{numero(r.produtos)}</strong></div>
           <div className="wd-card"><span>Fornecedores</span><strong>{r.fornecedores}</strong></div>
           <div className="wd-card"><span>Vendedores</span><strong>{r.vendedores}</strong></div>
           <div className="wd-card"><span>Prescrições SNGPC</span><strong>{r.sngpc}</strong></div>
         </section>
       )}
 
-      {aba === "clientes" && (
-        <Tabela rotulo="Clientes" linhas={dados.clientes} colunas={[
-          ["ClienteID", "Nº"], ["Nome", "Nome"], ["Ativo", "Situação", (v) => (v === 1 || v === true ? "Ativo" : "Inativo")],
-          ["CPFMascarado", "CPF"], ["DataNascimento", "Nascimento", (v) => (typeof v === "string" ? DATA(v) : "—")], ["Sexo", "Sexo"],
-          ["Endereco", "Endereço"], ["Cidade", "Cidade"], ["Estado", "UF"], ["Telefone", "Telefone"], ["Email", "E-mail"],
-        ]} />
+      {CHAVES_DAS_ABAS.includes(aba as Exclude<Aba, "resumo" | "sngpc">) && (
+        <Tabela aba={aba} linhas={linhasDaAba(aba as Exclude<Aba, "resumo" | "sngpc">)} busca={busca} situacao={situacao}
+          rotulo={ABAS.find((a) => a.id === aba)?.nome ?? ""} />
       )}
-      {aba === "vendas" && (
-        <Tabela rotulo="Vendas" linhas={dados.vendas} colunas={[
-          ["Data", "Data", (v) => (typeof v === "string" ? DATA(v) : "—")], ["ProdutoId", "Produto"], ["ClienteID", "Cliente"],
-          ["Qtde", "Qtde"], ["ValorLiquido", "Valor líquido", moeda], ["ValorCusto", "Custo", moeda], ["CMV", "CMV", moeda],
-          ["FormaPagamento", "Pagamento"], ["Caixa", "Caixa"], ["Entregador", "Entregador"], ["Convenio", "Convênio"], ["VendaOuDevolucao", "Tipo"],
-        ]} />
-      )}
-      {aba === "compras" && (
-        <Tabela rotulo="Compras" linhas={dados.compras} colunas={[
-          ["Data", "Data", (v) => (typeof v === "string" ? DATA(v) : "—")], ["NotaFiscalId", "Nota"], ["ProdutoID", "Produto"],
-          ["FornecedorID", "Fornecedor"], ["Qtde", "Qtde"], ["ValorLiquido", "Valor líquido", moeda], ["ValorCusto", "Custo", moeda],
-          ["CompraOuDevolucao", "Tipo"], ["Status", "Status"],
-        ]} />
-      )}
-      {aba === "produtos" && (
-        <Tabela rotulo="Produtos" linhas={dados.produtos} colunas={[
-          ["ProdutoID", "Nº"], ["Descricao", "Descrição"], ["Codigos", "Códigos de barras (todos)"], ["Fabricante", "Fabricante"],
-          ["Grupo", "Grupo"], ["Categoria", "Categoria"], ["Laboratorio", "Laboratório"], ["PrincipioAtivo", "Princípio ativo"],
-          ["EstoqueMinimo", "Estoque mínimo"], ["Ativo", "Situação", (v) => (v === 1 || v === true ? "Ativo" : "Inativo")],
-          ["CustoUnitario", "Custo unitário", moeda], ["CustoMedio", "Custo médio", moeda],
-        ]} />
-      )}
-      {aba === "fornecedores" && (
-        <Tabela rotulo="Fornecedores" linhas={dados.fornecedores} colunas={[
-          ["FornecedorID", "Nº"], ["NomeFantasia", "Nome fantasia"], ["RazaoSocial", "Razão social"], ["CNPJ", "CNPJ"],
-          ["Cidade", "Cidade"], ["UF", "UF"], ["Email", "E-mail"], ["Ativo", "Situação", (v) => (v === 1 || v === true ? "Ativo" : "Inativo")],
-        ]} />
-      )}
-      {aba === "vendedores" && (
-        <Tabela rotulo="Vendedores" linhas={dados.vendedores} colunas={[
-          ["VendedorID", "Nº"], ["Nome", "Nome"], ["CPFMascarado", "CPF"], ["Email", "E-mail"],
-          ["Ativo", "Situação", (v) => (v === 1 || v === true ? "Ativo" : "Inativo")],
-        ]} />
-      )}
-      {aba === "lojas" && (
-        <Tabela rotulo="Lojas" linhas={dados.lojas ?? []} colunas={[
-          ["CodigoLoja", "Nº"], ["NomeLoja", "Loja"], ["RazaoSocial", "Razão social"], ["CNPJ", "CNPJ"],
-          ["Endereco", "Endereço"], ["Numero", "Nº"], ["Bairro", "Bairro"], ["Cidade", "Cidade"], ["Estado", "UF"], ["Cep", "CEP"],
-        ]} />
-      )}
+
       {aba === "sngpc" && (
-        <section aria-label="SNGPC">
-          <p className="wd-meta">
+        <section aria-label="SNGPC" className="wd-secao">
+          <p className="wd-vazio">
             {dados.sngpc.length === 0 ? "Nenhuma prescrição de controlado registrada nesse envio." : `${dados.sngpc.length} prescrições registradas.`}
           </p>
         </section>
