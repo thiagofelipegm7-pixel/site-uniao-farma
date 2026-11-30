@@ -504,10 +504,132 @@ async function status(request, env, url) {
   });
 }
 
+/* WebDecisor: pacote de produtos, estoque e códigos enviado pelo PC da loja.
+   Só entra o que o site pode mostrar. Qualquer campo de custo, cliente, venda, compra ou controlado é recusado. */
+const webKey = (loja) => "webdecisor:" + loja;
+const CAMPOS_PROIBIDOS = ["custo", "cpf", "cliente", "venda", "sngpc", "crm", "email", "telefone", "endereco", "logradouro", "cupom", "compra", "fornecedor", "vendedor", "valor", "nota"];
+
+function temCampoProibido(obj) {
+  if (Array.isArray(obj)) return obj.some(temCampoProibido);
+  if (obj && typeof obj === "object") {
+    return Object.entries(obj).some(([chave, valor]) => {
+      const c = chave.toLowerCase();
+      if (CAMPOS_PROIBIDOS.some((p) => c.includes(p))) return true;
+      return temCampoProibido(valor);
+    });
+  }
+  return false;
+}
+
+async function webdecisor(request, env) {
+  if (!(await authorized(request, env.UPLOAD_TOKEN))) return json({ error: "unauthorized" }, 401);
+  let data;
+  try {
+    data = JSON.parse(await request.text());
+  } catch {
+    return json({ error: "bad_json" }, 400);
+  }
+  const loja = String(data?.loja || "itacolomi").toLowerCase();
+  if (!validLoja(loja)) return json({ error: "invalid_payload" }, 400);
+  if (!Array.isArray(data.produtos) || !Array.isArray(data.estoque)) return json({ error: "invalid_payload" }, 400);
+  if (temCampoProibido(data)) return json({ error: "campo_proibido", hint: "o pacote contém campo que não pode sair do PC" }, 422);
+  const pacote = {
+    loja,
+    geradoEm: data.geradoEm ?? null,
+    recebidoEm: new Date().toISOString(),
+    produtos: data.produtos,
+    estoque: data.estoque,
+    codigos: Array.isArray(data.codigos) ? data.codigos : [],
+    fabricantes: Array.isArray(data.fabricantes) ? data.fabricantes : [],
+    grupos: Array.isArray(data.grupos) ? data.grupos : [],
+  };
+  const gz = await gzip(enc.encode(JSON.stringify(pacote)));
+  await env.CATALOGO.put(webKey(loja), gz, {
+    metadata: { geradoEm: pacote.geradoEm, recebidoEm: pacote.recebidoEm, produtos: pacote.produtos.length },
+  });
+  return json({ ok: true, loja, produtos: pacote.produtos.length, estoque: pacote.estoque.length, recebidoEm: pacote.recebidoEm });
+}
+
+async function webdecisorLer(request, env, url) {
+  if (!(await authorized(request, env.READ_TOKEN))) return json({ error: "unauthorized" }, 401);
+  const loja = (url.searchParams.get("loja") || "itacolomi").toLowerCase();
+  if (!validLoja(loja)) return json({ error: "invalid_loja" }, 400);
+  const gz = await env.CATALOGO.get(webKey(loja), "arrayBuffer");
+  if (!gz) return json({ error: "not_found", loja }, 404);
+  const body = new Blob([gz]).stream().pipeThrough(new DecompressionStream("gzip"));
+  return new Response(body, { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
+}
+
+/* Dados INTERNOS do WebDecisor (clientes, vendas dos últimos 12 meses, SNGPC).
+   Nunca entram no catálogo público. Só o token de leitura consegue ler; o envio usa o token de upload.
+   CPF e CRM chegam já mascarados pelo script do PC. */
+const internoKey = (loja) => "webdecisor-interno:" + loja;
+const CAMPOS_INTERNOS = {
+  clientes: ["ClienteID", "Nome", "CPFMascarado", "Cidade", "Estado", "Telefone", "Email", "Ativo"],
+  vendas: ["MovimentoID", "ProdutoId", "ClienteID", "VendedorID", "CupomID", "Data", "Qtde", "ValorBruto", "ValorLiquido", "ValorCusto", "VendaOuDevolucao"],
+  sngpc: ["SNGPCID", "ProdutoId", "CupomID", "CRMMascarado", "TipoPrescricao", "Descricao", "QtdePrescricao", "DataPrescricao"],
+};
+// CPF/CRM inteiros nunca devem chegar aqui.
+const CHAVES_CRUAS = ["cpf", "crm"];
+
+function temChaveCrua(obj) {
+  if (Array.isArray(obj)) return obj.some(temChaveCrua);
+  if (obj && typeof obj === "object") {
+    return Object.entries(obj).some(([chave, valor]) => {
+      if (CHAVES_CRUAS.includes(chave.toLowerCase())) return true;
+      return temChaveCrua(valor);
+    });
+  }
+  return false;
+}
+
+async function webdecisorInterno(request, env) {
+  if (!(await authorized(request, env.UPLOAD_TOKEN))) return json({ error: "unauthorized" }, 401);
+  let data;
+  try {
+    data = JSON.parse(await request.text());
+  } catch {
+    return json({ error: "bad_json" }, 400);
+  }
+  const loja = String(data?.loja || "itacolomi").toLowerCase();
+  if (!validLoja(loja)) return json({ error: "invalid_payload" }, 400);
+  for (const grupo of Object.keys(CAMPOS_INTERNOS)) {
+    if (!Array.isArray(data[grupo])) return json({ error: "invalid_payload", campo: grupo }, 400);
+  }
+  if (temChaveCrua(data)) return json({ error: "cpf_ou_crm_inteiro", hint: "mascare CPF e CRM no PC antes de enviar" }, 422);
+  const pacote = {
+    loja,
+    geradoEm: data.geradoEm ?? null,
+    recebidoEm: new Date().toISOString(),
+    clientes: data.clientes,
+    vendas: data.vendas,
+    sngpc: data.sngpc,
+  };
+  const gz = await gzip(enc.encode(JSON.stringify(pacote)));
+  await env.CATALOGO.put(internoKey(loja), gz, {
+    metadata: { geradoEm: pacote.geradoEm, recebidoEm: pacote.recebidoEm, clientes: pacote.clientes.length, vendas: pacote.vendas.length, sngpc: pacote.sngpc.length },
+  });
+  return json({ ok: true, loja, clientes: pacote.clientes.length, vendas: pacote.vendas.length, sngpc: pacote.sngpc.length, recebidoEm: pacote.recebidoEm });
+}
+
+async function webdecisorInternoLer(request, env, url) {
+  if (!(await authorized(request, env.READ_TOKEN))) return json({ error: "unauthorized" }, 401);
+  const loja = (url.searchParams.get("loja") || "itacolomi").toLowerCase();
+  if (!validLoja(loja)) return json({ error: "invalid_loja" }, 400);
+  const gz = await env.CATALOGO.get(internoKey(loja), "arrayBuffer");
+  if (!gz) return json({ error: "not_found", loja }, 404);
+  const body = new Blob([gz]).stream().pipeThrough(new DecompressionStream("gzip"));
+  return new Response(body, { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (request.method === "GET" && url.pathname === "/") return new Response("ok");
+    if (request.method === "POST" && url.pathname === "/webdecisor/interno") return webdecisorInterno(request, env);
+    if (request.method === "GET" && url.pathname === "/webdecisor/interno") return webdecisorInternoLer(request, env, url);
+    if (request.method === "POST" && url.pathname === "/webdecisor") return webdecisor(request, env);
+    if (request.method === "GET" && url.pathname === "/webdecisor") return webdecisorLer(request, env, url);
     if (request.method === "POST" && url.pathname === "/upload") return upload(request, env);
     if (request.method === "POST" && url.pathname === "/delta") return delta(request, env);
     if (request.method === "POST" && url.pathname === "/heartbeat") return heartbeat(request, env);

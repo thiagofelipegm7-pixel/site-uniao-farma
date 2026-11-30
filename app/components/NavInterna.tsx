@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Megaphone, MessageCircle, Package, ShoppingCart, Truck, type LucideIcon } from "lucide-react";
+import { Database, Megaphone, MessageCircle, Package, ShoppingCart, Truck, type LucideIcon } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { ITENS_NAV_INTERNO } from "../interno/itens-nav";
 import SeletorLojaPainel from "../interno/SeletorLojaPainel";
@@ -14,6 +14,7 @@ const ICONES: Record<(typeof ITENS_NAV_INTERNO)[number]["href"], LucideIcon> = {
   "/interno/vendas": ShoppingCart,
   "/interno/entregas": Truck,
   "/interno/crm": MessageCircle,
+  "/interno/webdecisor": Database,
 };
 
 const CHAVE_RECOLHIDA = "nav-interna-recolhida";

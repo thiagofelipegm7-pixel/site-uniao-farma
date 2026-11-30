@@ -5,4 +5,5 @@ export const ITENS_NAV_INTERNO = [
   { href: "/interno/vendas", rotulo: "Vendas" },
   { href: "/interno/crm", rotulo: "CRM WhatsApp" },
   { href: "/interno/entregas", rotulo: "Entregas" },
+  { href: "/interno/webdecisor", rotulo: "WebDecisor" },
 ] as const;
