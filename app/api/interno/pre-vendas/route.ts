@@ -1,6 +1,7 @@
 import { banco } from "../../../estoque-fonte";
 import type { Banco as BancoCompleto } from "../../../nomes-corrigidos";
 import { garantirColunasRetirada } from "../../../retirada";
+import { linkRetiradaPronta } from "../../../expedicao";
 import { nomeDeExibicao } from "../../../nome-exibicao";
 import { acharPorSlug, carregarCatalogoNacoes, slugify } from "../../../nacoes-unidas/produtos/catalogo";
 import {
@@ -37,9 +38,11 @@ type LinhaPreVenda = {
   editado_por: string | null;
   edicoes_json: string | null;
 };
+type LinhaLogistica = { pre_venda_id: string; etapa: string; itens_json: string; responsavel: string | null; atualizado_em: string; historico_json: string };
 type Statement = {
   bind(...values: unknown[]): Statement;
   all<T>(): Promise<{ results: T[] }>;
+  first<T>(): Promise<T | null>;
   run(): Promise<{ meta?: { changes?: number } }>;
 };
 type Banco = {
@@ -61,8 +64,17 @@ export async function GET() {
   await garantirColunasEdicao(db as unknown as BancoCompleto);
   const limite = new Date(Date.now() - 90 * 86_400_000).toISOString();
   await db.prepare("DELETE FROM pre_venda WHERE criado_em < ?").bind(limite).run();
+  await db.exec("CREATE TABLE IF NOT EXISTS pedido_logistica (pre_venda_id TEXT PRIMARY KEY, etapa TEXT NOT NULL DEFAULT 'pendente', itens_json TEXT NOT NULL DEFAULT '[]', responsavel TEXT, atualizado_em TEXT NOT NULL, historico_json TEXT NOT NULL DEFAULT '[]')");
+  await db.prepare("DELETE FROM pedido_logistica WHERE pre_venda_id NOT IN (SELECT id FROM pre_venda)").bind().run();
   const { results } = await db.prepare("SELECT id, codigo, unidade, modo, itens_json, total_centavos, status, criado_em, atualizado_em, aviso_telefone, editado_em, editado_por, edicoes_json FROM pre_venda WHERE criado_em >= ? ORDER BY criado_em DESC LIMIT 500")
     .bind(limite).all<LinhaPreVenda>();
+  const logisticaPorId = new Map<string, LinhaLogistica>();
+  if (results.length) {
+    const ids = results.map((linha) => linha.id);
+    const marcas = ids.map(() => "?").join(", ");
+    const logistica = await db.prepare(`SELECT pre_venda_id, etapa, itens_json, responsavel, atualizado_em, historico_json FROM pedido_logistica WHERE pre_venda_id IN (${marcas})`).bind(...ids).all<LinhaLogistica>();
+    for (const linha of logistica.results) logisticaPorId.set(linha.pre_venda_id, linha);
+  }
   const abertas = results.filter((l) => l.status === "nova" || l.status === "atendimento").map((l) => l.id);
   const entregas = await lerEntregasLigadas(db as unknown as BancoCompleto, abertas);
   const itens = results.flatMap((linha) => {
@@ -79,11 +91,30 @@ export async function GET() {
     const status = ["nova", "atendimento", "concluida", "cancelada"].includes(linha.status) ? linha.status : "nova";
     const totalCentavos = Number(linha.total_centavos) || 0;
     const ligadas = entregas.get(linha.id) ?? [];
-    const bloqueio = motivoBloqueio(status, ligadas);
+    const logistica = logisticaPorId.get(linha.id);
+    let estadosLogistica: Array<{ estado: string; nota: string }> = [];
+    let historicoLogistica: Array<{ etapa: string; em: string; por: string }> = [];
+    try {
+      const parsed: unknown = JSON.parse(logistica?.itens_json ?? "[]");
+      if (Array.isArray(parsed)) estadosLogistica = parsed.slice(0, produtos.length).map((item) => ({
+        estado: ["pendente", "separado", "indisponivel", "substituido"].includes(item?.estado) ? item.estado : "pendente",
+        nota: typeof item?.nota === "string" ? item.nota.slice(0, 160) : "",
+      }));
+    } catch { /* começa com os itens pendentes */ }
+    estadosLogistica = Array.from({ length: produtos.length }, (_, i) => estadosLogistica[i] ?? { estado: "pendente", nota: "" });
+    try {
+      const parsed: unknown = JSON.parse(logistica?.historico_json ?? "[]");
+      if (Array.isArray(parsed)) historicoLogistica = parsed.filter((item) => item && typeof item.etapa === "string" && typeof item.em === "string" && typeof item.por === "string").slice(-30);
+    } catch { /* histórico inválido é ignorado */ }
+    const separacaoComecou = Boolean(logistica && (logistica.etapa !== "pendente" || estadosLogistica.some((item) => item.estado !== "pendente" || item.nota)));
+    const bloqueio = motivoBloqueio(status, ligadas) ?? (separacaoComecou ? "A separação já começou. Termine a conferência antes de alterar os itens do pedido." : null);
     const editadoEm = typeof linha.editado_em === "string" && linha.editado_em ? linha.editado_em : null;
     const aberta = status === "nova" || status === "atendimento";
     const linkResumo = editadoEm && aberta
       ? linkPedidoAtualizado(linha.aviso_telefone ?? null, mensagemPedidoAtualizado({ codigo: linha.codigo, unidade: linha.unidade, modo: linha.modo, itens: produtos, totalCentavos }))
+      : null;
+    const linkRetirada = aberta && linha.modo === "retirar"
+      ? linkRetiradaPronta(linha.aviso_telefone ?? null, { codigo: linha.codigo, unidade: linha.unidade })
       : null;
     return [{
       id: linha.id,
@@ -100,7 +131,15 @@ export async function GET() {
       historico: lerHistorico(linha.edicoes_json),
       edicao: { bloqueio, aviso: bloqueio ? null : avisoEntrega(ligadas) },
       linkResumo,
+      linkRetiradaPronta: linkRetirada,
       temWhatsapp: Boolean(linha.aviso_telefone),
+      logistica: {
+        etapa: ["pendente", "separando", "aguardando_cliente", "pronto", "em_entrega", "aguardando_retirada", "entregue", "retirado"].includes(logistica?.etapa ?? "") ? logistica!.etapa : "pendente",
+        itens: estadosLogistica,
+        responsavel: logistica?.responsavel ?? "",
+        atualizadoEm: logistica?.atualizado_em ?? null,
+        historico: historicoLogistica,
+      },
     }];
   });
   return Response.json({ ok: true, preVendas: itens }, { headers: SEM_CACHE });
@@ -115,6 +154,7 @@ const ERROS_EDICAO: Record<string, string> = {
   sem_mudanca: "Nada mudou no pedido.",
   autor: "Diga quem está alterando (seu nome, 2 a 40 letras).",
   bloqueado: "Este pedido não pode mais ser alterado.",
+  separacao_iniciada: "A separação já começou. Termine a conferência antes de alterar os itens do pedido.",
   mudou: "O pedido mudou enquanto você editava (andamento ou itens). Toque em Atualizar e faça a alteração de novo.",
   nao_encontrada: "Pedido não encontrado.",
 };
@@ -144,6 +184,19 @@ export async function PUT(request: Request) {
   const completo = db as unknown as BancoCompleto;
   await garantirColunasRetirada(completo);
   await garantirColunasEdicao(completo);
+  await db.exec("CREATE TABLE IF NOT EXISTS pedido_logistica (pre_venda_id TEXT PRIMARY KEY, etapa TEXT NOT NULL DEFAULT 'pendente', itens_json TEXT NOT NULL DEFAULT '[]', responsavel TEXT, atualizado_em TEXT NOT NULL, historico_json TEXT NOT NULL DEFAULT '[]')");
+  const logisticaEmCurso = await db.prepare("SELECT etapa, itens_json FROM pedido_logistica WHERE pre_venda_id = ?").bind(id)
+    .first<{ etapa: string; itens_json: string }>();
+  if (logisticaEmCurso) {
+    let itensConferidos = false;
+    try {
+      const estados: unknown = JSON.parse(logisticaEmCurso.itens_json);
+      itensConferidos = Array.isArray(estados) && estados.some((item) => item?.estado !== "pendente" || Boolean(item?.nota));
+    } catch {
+      itensConferidos = true;
+    }
+    if (logisticaEmCurso.etapa !== "pendente" || itensConferidos) return falhar("separacao_iniciada", 409);
+  }
   const linha = await completo.prepare("SELECT id, status, itens_json, total_centavos, atualizado_em, edicoes_json FROM pre_venda WHERE id = ?").bind(id)
     .first<{ id: string; status: string; itens_json: string; total_centavos: number; atualizado_em: string; edicoes_json: string | null }>();
   if (!linha) return falhar("nao_encontrada", 404);

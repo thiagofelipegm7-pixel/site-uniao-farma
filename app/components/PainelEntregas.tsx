@@ -78,6 +78,7 @@ const DESLIGADA: Record<Provedor, string> = {
   motoboysbh: "A Motoboys BH fica desligada até o token e o código de cliente da API serem cadastrados no servidor.",
 };
 const SELO_TESTE: Record<Provedor, string> = { lalamove: "LALAMOVE: MODO TESTE (sandbox)", uber: "UBER: MODO TESTE", motoboysbh: "MOTOBOYS BH: MODO TESTE" };
+const SELO_PRODUCAO: Record<Provedor, string> = { lalamove: "LALAMOVE: PRODUÇÃO", uber: "UBER DIRECT: PRODUÇÃO", motoboysbh: "MOTOBOYS BH: COTAÇÃO REAL" };
 /** Painel da Motoboys BH: enquanto a API só cota, a equipe pede o motoboy lá. */
 const MOTOBOYSBH_PAINEL = "https://motoboysbh.com.br/";
 const SEM_PROVEDOR: InfoProvedor = { configurado: false, sandbox: false };
@@ -283,6 +284,11 @@ export default function PainelEntregas() {
   const chamar = () =>
     executar("chamar", async () => {
       if (!cotacao) return;
+      if (!cotacao.sandbox) {
+        const provedor = provedorDe(cotacao);
+        const confirmado = window.confirm(`Chamar ${NOME[provedor]} para uma entrega REAL?\n\nEndereço: ${cotacao.endereco}${cotacao.complemento ? ` · ${cotacao.complemento}` : ""}\nValor cotado: ${preco(cotacao.precoTotal, cotacao.moeda)}\n\nO serviço pode iniciar a cobrança do frete.`);
+        if (!confirmado) return;
+      }
       const { entrega } = await enviar({ acao: "chamar", id: cotacao.id, nome, telefone });
       limparCotacao();
       setEndereco("");
@@ -309,6 +315,7 @@ export default function PainelEntregas() {
   const vencida = (c: Entrega) => (agora > 0 && c.cotacaoExpiraEm ? Date.parse(c.cotacaoExpiraEm) < agora : false);
   const expirada = cotacao ? vencida(cotacao) : false;
   const testes = PROVEDORES.filter((p) => info(p).configurado && info(p).sandbox);
+  const producao = PROVEDORES.filter((p) => info(p).configurado && !info(p).sandbox);
   const manual = cotacao ? provedorDe(cotacao) === "motoboysbh" || Boolean(info(provedorDe(cotacao)).chamadaManual) : false;
 
   return (
@@ -318,15 +325,21 @@ export default function PainelEntregas() {
           <p className="entregas-eyebrow">Entregas · Lalamove, Uber Direct e Motoboys BH</p>
           <h1>Chamar entregador</h1>
           <p className="entregas-lead">Cote lado a lado e chame um entregador da Lalamove (LalaGo), do Uber Direct ou da Motoboys BH saindo da loja {estado?.coleta?.endereco ?? "Rua Inglaterra, 162, Nações Unidas"}.</p>
+          <p className="entregas-atalho-fila"><a href="/interno/vendas?aba=separacao">← Ver fila de separação e expedição</a></p>
         </div>
-        {testes.length ? (
+        {testes.length || producao.length ? (
           <span className="entregas-selos">
             {testes.map((p) => (
               <span key={p} className="entregas-teste" role="status">{SELO_TESTE[p]}</span>
             ))}
+            {producao.map((p) => (
+              <span key={p} className="entregas-producao" role="status">{SELO_PRODUCAO[p]}</span>
+            ))}
           </span>
         ) : null}
       </header>
+
+      {producao.length ? <p className="entregas-nota entregas-nota-producao" role="status">{producao.some((p) => p !== "motoboysbh") ? "Integração em produção ativa: ao confirmar a chamada, o entregador será acionado e o frete poderá ser cobrado." : "Cotação real ativa para Motoboys BH; a solicitação do entregador continua sendo concluída no painel do parceiro."}{producao.includes("motoboysbh") ? " A API da Motoboys BH não chama o entregador." : ""}</p> : null}
 
       {estado
         ? PROVEDORES.filter((p) => !info(p).configurado).map((p) => (
