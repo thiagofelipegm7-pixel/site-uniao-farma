@@ -10,7 +10,7 @@
  */
 export type TemaSazonal = "black-friday";
 
-export const TEMA_PADRAO: TemaSazonal | null = "black-friday";
+export const TEMA_PADRAO: TemaSazonal | null = null;
 
 /**
  * Fim do tema (ISO UTC), ou null enquanto a campanha não tiver data de encerramento.
