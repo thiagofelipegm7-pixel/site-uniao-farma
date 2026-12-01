@@ -3814,6 +3814,7 @@ export const FOTOS_NACOES: Readonly<Record<string, string>> = {
   "APARELHO DE BARBEAR METAL SEKICH": "7908295300085",
   "TOUCA DESCARTAVEL UNIDADE": "7898161957263",
   "DEOCIL SL 10mg cx 10 comp": "7898096577031",
+  "Protetor Solar FPS 60 Nivea Sun Kids 125ML": "4005900687241",
 };
 
 function normalizarNome(nome: string): string {
