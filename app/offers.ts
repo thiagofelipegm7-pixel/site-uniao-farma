@@ -112,8 +112,8 @@ const createOffer = (
 });
 
 export const OFFERS: Offer[] = [
-  // Encarte de Black Friday. Preços do folheto (Elseve "de" 49,90 do DMaster).
-  // Sem data de fim por enquanto: valem enquanto durar o estoque. Inclui medicamentos com receita do encarte, a pedido da loja, só com nome, preço e a condição "leve 3".
+  // Encarte de Black Friday encerrado em 30/11/2026. Preços do folheto (Elseve "de" 49,90 do DMaster).
+  // Mantido no histórico com publicationStatus: "expired" e adsEligible: false.
   ...([
     { id: "bf-strepsils-16-laranja", slug: "strepsils-8-75mg-cx-16-past-laranja", name: "Strepsils caixa 16 pastilhas laranja", brand: "Strepsils", category: "medicamentos" as const, currentPrice: 19.9, previousPrice: 34.9, image: "/produtos/7891035010972.webp", regulatoryClass: "otc_review" as const, adsEligible: false, manualRegulatoryApproval: true },
     { id: "bf-strepsils-16-mel-limao", slug: "strepsils-875mg-cx-16-past-mel-limao", name: "Strepsils caixa 16 pastilhas mel e limão", brand: "Strepsils", category: "medicamentos" as const, currentPrice: 19.9, previousPrice: 34.9, image: "/produtos/7891035010866.webp", regulatoryClass: "prescription_listed" as const, adsEligible: false, manualRegulatoryApproval: true },
@@ -157,10 +157,12 @@ export const OFFERS: Offer[] = [
       imageApproved: true,
       priceConfirmed: true,
       validityConfirmed: true,
-      validityType: "while_stock_lasts",
+      validityType: "date",
       validFrom: "2026-11-27",
+      validUntil: "2026-11-30",
       promotionConfirmed: true,
-      publicationStatus: "approved",
+      publicationStatus: "expired",
+      adsEligible: false,
       updatedAt: "2026-11-27",
     }),
   ),

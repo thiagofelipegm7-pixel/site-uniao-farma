@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  chaveDeOfertaVigente,
   ENCARTES_VALIDO_ATE,
   ENCARTES_VALIDO_DE,
   OFERTAS_HOME,
@@ -10,33 +11,50 @@ import {
   textoLevePor,
 } from "../app/shop/ofertas-config.ts";
 import { promocoesQuantidadeEncarteVigentes } from "../app/promocao-quantidade-encarte.ts";
+import { carregarCatalogoNacoes } from "../app/nacoes-unidas/produtos/catalogo.ts";
+import { carregarRestritos } from "../app/nacoes-unidas/produtos/receita.ts";
 
 const noDia = new Date("2026-11-27T12:00:00-03:00");
 const vespera = new Date("2026-11-26T23:59:00-03:00");
-const depois = new Date("2026-11-28T00:00:00-03:00");
+const ultimoDia = new Date("2026-11-30T23:59:00-03:00");
+const aposEncerramento = new Date("2026-12-01T00:00:00-03:00");
 
-test("o encarte de Black Friday começou em 27/11 e segue aberto, sem data de fim", () => {
+test("o encarte de Black Friday valeu de 27/11 a 30/11 e foi encerrado em 01/12", () => {
   assert.equal(ENCARTES_VALIDO_DE, "2026-11-27");
-  assert.equal(ENCARTES_VALIDO_ATE, undefined);
+  assert.equal(ENCARTES_VALIDO_ATE, "2026-11-30");
   assert.equal(periodoOfertaAberto(ENCARTES_VALIDO_DE, ENCARTES_VALIDO_ATE, noDia), true);
   assert.equal(periodoOfertaAberto(ENCARTES_VALIDO_DE, ENCARTES_VALIDO_ATE, vespera), false);
-  assert.equal(periodoOfertaAberto(ENCARTES_VALIDO_DE, ENCARTES_VALIDO_ATE, depois), true);
-  assert.equal(periodoOfertaAberto(ENCARTES_VALIDO_DE, ENCARTES_VALIDO_ATE, new Date("2026-11-27T23:59:00-03:00")), true);
+  assert.equal(periodoOfertaAberto(ENCARTES_VALIDO_DE, ENCARTES_VALIDO_ATE, ultimoDia), true);
+  assert.equal(periodoOfertaAberto(ENCARTES_VALIDO_DE, ENCARTES_VALIDO_ATE, aposEncerramento), false);
 });
 
-test("Elseve usa o de 49,90 do DMaster e o por 29,90 do encarte", () => {
+test("após o encerramento, Elseve e demais itens voltam ao preço normal do catálogo", () => {
   const elseve = OFERTAS_HOME.find((item) => item.nomeCatalogo === "OLEO ELSEVE EXTRAORDINARIO 100ML");
   assert.ok(elseve);
   assert.equal(elseve.precoAnteriorCentavos, 4990);
   assert.equal(elseve.precoPorCentavos, 2990);
   assert.equal(precoPorOfertaVigente(elseve.nomeCatalogo, noDia), 2990);
-  assert.equal(precoPorOfertaVigente(elseve.nomeCatalogo, depois), 2990);
+  assert.equal(precoPorOfertaVigente(elseve.nomeCatalogo, ultimoDia), 2990);
+  assert.equal(precoPorOfertaVigente(elseve.nomeCatalogo, aposEncerramento), null);
   assert.equal(ofertaHomeVigente(elseve.nomeCatalogo, vespera), null);
+  assert.equal(ofertaHomeVigente(elseve.nomeCatalogo, aposEncerramento), null);
+
+  const elseveCatalogo = carregarCatalogoNacoes().itens.find(
+    (item) => item.nome === "OLEO ELSEVE EXTRAORDINARIO 100ML",
+  );
+  assert.equal(elseveCatalogo?.preco, 49.9);
+
+  const flexalginReceita = carregarRestritos().receita.find(
+    (item) => item.nome === "FLEXALGIN CX 30CPR",
+  );
+  assert.equal(flexalginReceita?.preco, 15);
 });
 
-test("o leve 3 do encarte continua valendo depois do dia 27/11", () => {
+test("o leve 3 e a chave de oferta ficam encerrados após 30/11", () => {
   assert.equal(promocoesQuantidadeEncarteVigentes(noDia).length, 4);
-  assert.equal(promocoesQuantidadeEncarteVigentes(depois).length, 4);
+  assert.equal(promocoesQuantidadeEncarteVigentes(ultimoDia).length, 4);
+  assert.equal(promocoesQuantidadeEncarteVigentes(aposEncerramento).length, 0);
+  assert.equal(chaveDeOfertaVigente(aposEncerramento), "sem-oferta");
   assert.ok(promocoesQuantidadeEncarteVigentes(noDia).some((item) => item.slug === "narix-0-5mg-fr-30ml-adulto"));
   assert.ok(promocoesQuantidadeEncarteVigentes(noDia).every((item) => item.faixas[0].quantidade === 3));
 });
