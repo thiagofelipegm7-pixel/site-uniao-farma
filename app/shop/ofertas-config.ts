@@ -16,9 +16,9 @@ export type OfertaHome = {
   validoAte?: string;
 };
 
-/** Black Friday 2026: começou em 27/11. Sem data de fim por enquanto (pedido da loja). */
+/** Black Friday 2026: encarte encerrado em 30/11; preços voltam ao catálogo publicado do DMaster. */
 export const ENCARTES_VALIDO_DE = "2026-11-27";
-export const ENCARTES_VALIDO_ATE: string | undefined = undefined;
+export const ENCARTES_VALIDO_ATE: string | undefined = "2026-11-30";
 
 function chaveDeNome(nome: string): string {
   return nome.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim().toUpperCase();
@@ -48,7 +48,7 @@ export function chaveDeOfertaVigente(now = new Date()): string {
     : "sem-oferta";
 }
 
-const BF = { validoDe: ENCARTES_VALIDO_DE } as const;
+const BF = { validoDe: ENCARTES_VALIDO_DE, validoAte: ENCARTES_VALIDO_ATE } as const;
 
 function oferta(nomeCatalogo: string, precoAnteriorCentavos: number, precoPorCentavos: number): OfertaHome {
   return { nomeCatalogo, precoAnteriorCentavos, precoPorCentavos, ...BF };

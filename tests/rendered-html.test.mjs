@@ -76,7 +76,7 @@ test("renders every landing page and unit page as an indexable route", async () 
   }
 });
 
-test("renders the confirmed offers landing page and keeps blocked products out", async () => {
+test("renders the offers landing page without Black Friday or blocked products", async () => {
   const response = await render("/ofertas?utm_source=google&utm_medium=cpc&gclid=test-click-id");
   assert.equal(response.status, 200);
   const html = await response.text();
@@ -87,7 +87,9 @@ test("renders the confirmed offers landing page and keeps blocked products out",
   assert.doesNotMatch(html, /offers-carousel-control/);
   assert.doesNotMatch(html, /Ofertas em preparação/);
   assert.match(html, /<link rel="canonical" href="https:\/\/xn--uniofarmasabar-8gbu\.com\.br\/ofertas"/);
-  assert.match(html, /Black Friday União Farma: ofertas em Sabará/);
+  assert.match(html, /Ofertas da semana — União Farma em Sabará/);
+  assert.doesNotMatch(html, /Black Friday União Farma: ofertas em Sabará/);
+  assert.match(html, /<p class="eyebrow">Ofertas<\/p>/);
   assert.match(html, /"@type":"FAQPage"/);
   assert.match(html, /"@type":"BreadcrumbList"/);
   assert.equal((html.match(/<h1\b/gi) ?? []).length, 1);
@@ -98,24 +100,13 @@ test("renders the confirmed offers landing page and keeps blocked products out",
   assert.doesNotMatch(html, /Ômega 3 Katiguá/);
   assert.doesNotMatch(html, /ResfeGripe/);
   assert.doesNotMatch(html, /Expectorante genérico/);
-  assert.match(html, /Flexalgin caixa 30 comprimidos/);
-  assert.match(html, /Nimesulida 100mg caixa 12 comprimidos Globo Pharma/);
-  assert.match(html, /Losartana 50mg caixa 30 comprimidos Teuto/);
-  assert.match(html, /Nevralgex cartela 10 comprimidos/);
-  assert.match(html, /Narix 0,5mg frasco 30ml adulto/);
-  assert.match(html, /Leve 3 por R\$ 9,99/);
-  assert.match(html, /Leve 3 por R\$ 8,94/);
-  assert.match(html, /Venda sob prescrição médica/);
-  assert.doesNotMatch(html, /Losartana 50mg caixa 30 comprimidos Neo/);
-  assert.match(html, /Creme de pentear Seda 300ml/);
-  assert.match(html, /Óleo Elseve Extraordinário 100ml/);
-  assert.match(html, /Strepsils caixa 16 pastilhas laranja/);
-  assert.match(html, /Strepsils caixa 16 pastilhas mel e limão/);
-  assert.match(html, /Lavitan Cabelos e Unhas/);
+  assert.doesNotMatch(html, /Flexalgin caixa 30 comprimidos/);
+  assert.doesNotMatch(html, /Leve 3 por R\$ 9,99/);
+  assert.doesNotMatch(html, /Strepsils caixa 16 pastilhas/);
+  assert.match(html, /As ofertas da semana entram no ar depois da confirmação com as lojas\./);
   assert.doesNotMatch(html, /Válida até 27\/11\/2026/);
   assert.doesNotMatch(html, /só nesta sexta/);
   assert.doesNotMatch(html, /offer-image-placeholder/);
-  assert.match(html, /enquanto durar o estoque/);
   assert.doesNotMatch(html, /offer-helper/);
   assert.doesNotMatch(html, /offer-delivery-link/);
   assert.match(html, /Promoção vale enquanto tiver naquela unidade/);
@@ -526,7 +517,6 @@ test("a página /bombom da campanha do cartão abre com noindex, WhatsApp e ofer
   assert.doesNotMatch(html, /benefício|beneficio|frete grátis|frete gratis/i);
   assert.match(html, /Ver todas as ofertas/);
   assert.match(html, /href="\/ofertas"/);
-  assert.match(html, /Venda sob prescrição médica/);
   assert.match(html, /Alvará Sanitário/);
   assert.match(html, /AFE Anvisa/);
   assert.doesNotMatch(html, /NotasGoogle|Avalie no Google|Deixe sua avaliação/i);
@@ -536,5 +526,6 @@ test("a página /bombom da campanha do cartão abre com noindex, WhatsApp e ofer
   assert.match(comLojaHtml, /Você comprou na loja[\s\S]{0,30}Nações Unidas/);
   assert.match(comLojaHtml, /chat\.whatsapp\.com\/GTqeJJk46N4KnJWGDGtfIp/);
   const cards = comLojaHtml.match(/class="offer-consult-card"/g) ?? [];
-  assert.equal(cards.length, 6, `esperava 6 ofertas, veio ${cards.length}`);
+  assert.equal(cards.length, 0, `esperava 0 ofertas, veio ${cards.length}`);
+  assert.match(comLojaHtml, /As ofertas da semana entram no ar depois da confirmação com as lojas\./);
 });
