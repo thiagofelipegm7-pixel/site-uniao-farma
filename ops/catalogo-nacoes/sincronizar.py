@@ -128,6 +128,33 @@ def sem_data(d):
     return {k: v for k, v in d.items() if k != "geradoEm"}
 
 
+def aplicar_estoque(cat_antigo, cat_novo):
+    """Copia para o catálogo publicado só o estoque (restam e esgotado) de cada produto do envio novo.
+
+    Itens são pareados por nome e laboratório (o preço pode ter mudado; esses casos ficam para a sincronização completa).
+    Devolve quantos produtos tiveram o estoque trocado. Não mexe em preço, categoria, listas nem fotos."""
+    novo = {}
+    for item in cat_novo.get("itens", []):
+        novo.setdefault((item.get("nome"), item.get("lab") or ""), []).append(item)
+    alterados = 0
+    for item in cat_antigo.get("itens", []):
+        candidatos = novo.get((item.get("nome"), item.get("lab") or ""), [])
+        if len(candidatos) != 1:
+            continue
+        atual = candidatos[0]
+        mudou = False
+        for campo in ("restam", "esgotado"):
+            if item.get(campo) != atual.get(campo):
+                if campo in atual:
+                    item[campo] = atual[campo]
+                else:
+                    item.pop(campo, None)
+                mudou = True
+        if mudou:
+            alterados += 1
+    return alterados
+
+
 def mudou_de_verdade(cat_antigo, rx_antigo, cat_novo, rx_novo, revisao_antiga=None, revisao_nova=None):
     """True se houve mudança de itens/preços/listas ou se a data dos dados mudou.
 
@@ -246,6 +273,7 @@ def resumo(texto):
 
 def main(argv):
     forcar = "--forcar" in argv
+    so_estoque = "--so-estoque" in argv
     arquivo = argv[argv.index("--arquivo") + 1] if "--arquivo" in argv else None
     origem = ler(arquivo) if arquivo else baixar(os.environ.get("CATALOGO_URL", URL_PADRAO), os.environ.get("CATALOGO_READ_TOKEN", "").strip())
     gerado = validar_origem(origem)
@@ -310,6 +338,21 @@ def main(argv):
         except Recusa:
             restaurar(tmp)
             raise
+        if so_estoque:
+            # Modo de 10 em 10 minutos: só o estoque entra. Tudo o que o pipeline gerou é descartado e só o estoque é aplicado.
+            restaurar(tmp)
+            alterados = aplicar_estoque(cat_antigo, cat_novo)
+            if not alterados:
+                resumo(f"Sem mudança de estoque desde {cat_antigo['geradoEm']}.")
+                saida_github("mudou", "false")
+                return 0
+            cat_antigo["geradoEm"] = cat_novo["geradoEm"]
+            with open(os.path.join(DADOS, "catalogo-nacoes.json"), "w", encoding="utf-8") as f:
+                json.dump(cat_antigo, f, ensure_ascii=False, separators=(",", ":"))
+            resumo(f"Estoque atualizado: {alterados} produto(s) com estoque novo (dados de {cat_novo['geradoEm']}).")
+            saida_github("mudou", "true")
+            saida_github("dados_de", cat_novo["geradoEm"])
+            return 0
         if not mudou_de_verdade(cat_antigo, rx_antigo, cat_novo, rx_novo, rev_ant, rev_nov):
             restaurar(tmp)
             resumo(f"Sem mudanças nos itens, preços ou listas desde {cat_antigo['geradoEm']}.")

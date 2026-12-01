@@ -50,12 +50,23 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Modo desta execução (estoque a cada 10 min; catálogo completo a cada 30 min)
+        id: modo
+        run: |
+          M=$(date -u +%M); M=$((10#$M))
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] || [ $((M % 30)) -lt 10 ]; then
+            echo "modo=completo" >> "$GITHUB_OUTPUT"
+          else
+            echo "modo=estoque" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Baixar o último envio do PC e refazer o catálogo
         id: sync
         env:
           CATALOGO_READ_TOKEN: ${{ secrets.CATALOGO_READ_TOKEN }}
           FORCAR: ${{ inputs.forcar && '--forcar' || '' }}
-        run: python3 ops/catalogo-nacoes/sincronizar.py $FORCAR
+          SO_ESTOQUE: ${{ steps.modo.outputs.modo == 'estoque' && '--so-estoque' || '' }}
+        run: python3 ops/catalogo-nacoes/sincronizar.py $FORCAR $SO_ESTOQUE
 
       - name: Fotos enviadas pelo painel (/interno/fotos)
         id: fotos
@@ -82,6 +93,10 @@ jobs:
           fi
           if [ "$MUDOU" != "true" ]; then
             echo "publicar=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "${{ steps.modo.outputs.modo }}" = "estoque" ]; then
+            echo "publicar=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           last=$(git log -1 --format=%ct -- app/nacoes-unidas/produtos/dados/catalogo-nacoes.json || echo 0)
