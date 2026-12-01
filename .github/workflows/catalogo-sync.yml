@@ -4,7 +4,7 @@ name: Sincronizar catálogo da loja
 # baixa o catálogo, refaz o pipeline (ops/catalogo-nacoes) e, se o conteúdo mudou, faz commit na main
 # (a publicação do Worker de dados fica a cargo do publisher já ligado à main; o Deploy Cloudflare
 # ignora só arquivos de catálogo/fotos para não republicar o Worker duas vezes).
-# Mudança só de catálogo: espera 30 min desde o último commit desses dados (o estoque ao vivo
+# Mudança só de catálogo: espera 10 min desde o último commit desses dados (o estoque ao vivo
 # em /api/estoque já atualiza o site). Foto ou coleção nova, ou disparo manual, entra na hora.
 # Sem mudança: sai rápido (mudou=false), sem build.
 # Dados recusados ou Worker fora do ar: nada é commitado e o site segue com o JSON anterior (fallback).
@@ -86,9 +86,9 @@ jobs:
           fi
           last=$(git log -1 --format=%ct -- app/nacoes-unidas/produtos/dados/catalogo-nacoes.json || echo 0)
           now=$(date +%s)
-          if [ "$last" != "0" ] && [ $((now - last)) -lt 1800 ]; then
+          if [ "$last" != "0" ] && [ $((now - last)) -lt 600 ]; then
             echo "publicar=false" >> "$GITHUB_OUTPUT"
-            echo "Último catálogo no git há $((now - last))s; espera 30 min. O estoque ao vivo já atualiza o site."
+            echo "Último catálogo no git há $((now - last))s; espera 10 min. O estoque ao vivo já atualiza o site."
           else
             echo "publicar=true" >> "$GITHUB_OUTPUT"
           fi
