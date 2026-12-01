@@ -3815,6 +3815,7 @@ export const FOTOS_NACOES: Readonly<Record<string, string>> = {
   "TOUCA DESCARTAVEL UNIDADE": "7898161957263",
   "DEOCIL SL 10mg cx 10 comp": "7898096577031",
   "Protetor Solar FPS 60 Nivea Sun Kids 125ML": "4005900687241",
+  "BIOTINA C/60 MAXINUTRI": "7898593050464",
 };
 
 function normalizarNome(nome: string): string {
