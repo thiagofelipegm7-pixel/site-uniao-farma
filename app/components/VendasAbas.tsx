@@ -25,7 +25,7 @@ function abaDaUrl(): Aba {
   return a === "separacao" || a === "pedidos" || a === "recompra" || a === "cestas" || a === "avaliacoes" ? a : "pre-vendas";
 }
 
-/** Vendas e separação numa página só. A aba fica na URL para abrir direto na operação. */
+/** Tudo de venda numa página só: pré-vendas, pedidos, recompra, cestas esquecidas e pedidos de avaliação. A aba fica na URL (?aba=pedidos, ?aba=recompra, ?aba=cestas ou ?aba=avaliacoes). */
 export default function VendasAbas() {
   const [montado, setMontado] = useState(false);
   const [aba, setAba] = useState<Aba>("pre-vendas");
