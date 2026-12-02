@@ -3851,6 +3851,7 @@ export const FOTOS_NACOES: Readonly<Record<string, string>> = {
   "RESSALIV PRE FLACONETE 10ML": "7897947617483",
   "NIMESULIDA 100mg cx 12cpr": "7896523212685",
   "SHAMPOO BIO EXTRATUS 1L": "7898126400872",
+  "CREME DE PENTEAR SL 3 EM 1 D-PANTENOL 30": "7908458322572",
 };
 
 function normalizarNome(nome: string): string {
