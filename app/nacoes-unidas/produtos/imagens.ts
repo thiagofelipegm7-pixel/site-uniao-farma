@@ -3878,6 +3878,7 @@ export const FOTOS_NACOES: Readonly<Record<string, string>> = {
   "CHUPETA BUBA COMFORT TAM2 NOT FOGUETE": "7908103726731",
   "CHUPETA BUBA COMFORT TAM2 NOT UNICOR": "7908103726748",
   "TINT COR E TON 7.3 LOURO DOURA": "7896000706089",
+  "Chocolate Lacta Bis Original 100.8g": "7622210575975",
 };
 
 function normalizarNome(nome: string): string {
