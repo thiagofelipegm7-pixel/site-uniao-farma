@@ -3875,6 +3875,7 @@ export const FOTOS_NACOES: Readonly<Record<string, string>> = {
   "ESMALTE IMPALA VIVENCIA CREMOSO": "7896111999783",
   "SAB LIQ PROTEX AVEIA 250 ML": "7891024114216",
   "COR&TON MARSALA ACAI 8.26": "7908615086194",
+  "CHUPETA BUBA COMFORT TAM2 NOT FOGUETE": "7908103726731",
 };
 
 function normalizarNome(nome: string): string {
