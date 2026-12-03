@@ -214,11 +214,12 @@ export default function PedidoSeparacao({
           <p>Confira cada item na prateleira antes de avançar. Uma falta precisa ser resolvida com o cliente.</p>
         </div>
         <div className="pedido-separacao-topo-acoes">
-          {!somenteLeitura && temPendente ? (
+          {/* Sempre presente (desativado quando não há pendência), para todos os cards terem a mesma altura e alinhamento. */}
+          {!somenteLeitura ? (
             <button
               type="button"
               className="pedido-separar-tudo"
-              disabled={salvando}
+              disabled={salvando || !temPendente}
               onClick={marcarTodosSeparados}
             >
               Marcar todos como separados
