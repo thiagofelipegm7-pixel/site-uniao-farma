@@ -3,9 +3,9 @@ import HomePage from "./HomePage";
 import { dadosDaHome } from "./shop/destaques-servidor";
 import { SITE_URL } from "./site-config";
 
-const HOME_TITLE = "Drogaria e Farmácia em Sabará com entrega | União Farma";
+const HOME_TITLE = "Farmácia em Sabará: 3 lojas e entrega | União Farma";
 const HOME_DESCRIPTION =
-  "Loja Nações Unidas, na Rua Inglaterra, 162, em Sabará. Aberta todos os dias, até domingo de manhã. Peça pelo WhatsApp e consulte a entrega no seu bairro.";
+  "Encontre a União Farma em Nações Unidas, Fátima ou Itacolomi, em Sabará. Consulte produtos, peça pelo WhatsApp e confirme a entrega na sua região.";
 
 export const metadata: Metadata = {
   title: { absolute: HOME_TITLE },

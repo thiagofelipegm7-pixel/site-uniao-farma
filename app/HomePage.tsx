@@ -49,7 +49,7 @@ export default function HomePage({ dados = {} }: { dados?: Partial<DadosDaHome> 
         <ShopHeader />
         <FaixaInfo />
       </CabecalhoInteligente>
-      <PainelBanners titulo="Drogaria em Sabará: União Farma Nações Unidas" inicial={dados.banners} />
+      <PainelBanners titulo="União Farma: três lojas em Sabará" inicial={dados.banners} />
       <NotasGoogle className="notas-google--home" />
       <CheckoutRapido />
       <MaisPedidosChips inicial={dados.chips} />
