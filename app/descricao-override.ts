@@ -16,7 +16,12 @@ export type ResultadoDescricao = { ok: true; texto: string | null; fonte: string
 export function validarDescricao(textoBruto: unknown, fonteBruta: unknown): ResultadoDescricao {
   if (textoBruto === null || textoBruto === undefined) return { ok: true, texto: null, fonte: null };
   if (typeof textoBruto !== "string") return { ok: false, erro: "texto_invalido" };
-  const texto = textoBruto.replace(/\s+/g, " ").trim();
+  const texto = textoBruto
+    .replace(/\r\n?/g, "\n")
+    .split(/\n\s*\n/)
+    .map((paragrafo) => paragrafo.replace(/\s+/g, " ").trim())
+    .filter(Boolean)
+    .join("\n\n");
   if (!texto) return { ok: true, texto: null, fonte: null };
   if (texto.length < 20 || texto.length > 600) return { ok: false, erro: "tamanho" };
   if (/[<>]/.test(texto)) return { ok: false, erro: "caracteres" };

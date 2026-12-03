@@ -304,7 +304,9 @@ export default async function ProdutoNacoesPage({ params }: Props) {
           <section className="pdp-descricao section-inner" id="descricao" aria-labelledby="descricao-titulo">
             <h2 id="descricao-titulo">Descrição</h2>
             <div className="pdp-descricao-card">
-              <p data-descricao-origem={descricaoIA?.origem}>{textos.descricao}</p>
+              {textos.descricao.split(/\n\s*\n/).map((paragrafo, indice) => (
+                <p key={indice} data-descricao-origem={descricaoIA?.origem}>{paragrafo}</p>
+              ))}
               {descricaoIA?.fonte ? (
                 <p className="pdp-fonte">
                   Fonte: <a href={descricaoIA.fonte} target="_blank" rel="noreferrer noopener">{new URL(descricaoIA.fonte).hostname.replace(/^www\./, "")}</a>

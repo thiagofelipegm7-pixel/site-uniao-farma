@@ -50,10 +50,20 @@ function limparTexto(valor: string | null | undefined): string | null {
   return texto ? texto : null;
 }
 
+function limparDescricao(valor: string | null | undefined): string | null {
+  const texto = valor
+    ?.replace(/\r\n?/g, "\n")
+    .split(/\n\s*\n/)
+    .map((paragrafo) => paragrafo.replace(/\s+/g, " ").trim())
+    .filter(Boolean)
+    .join("\n\n");
+  return texto || null;
+}
+
 /** Sem texto preenchido, a seção não existe. Não inventar benefício. */
 export function textosPublicaveis(textos?: TextosProduto | null): { descricao: string | null; paraQueServe: string | null; destaques: string | null } {
   return {
-    descricao: limparTexto(textos?.descricao),
+    descricao: limparDescricao(textos?.descricao),
     paraQueServe: limparTexto(textos?.paraQueServe),
     destaques: limparTexto(textos?.destaques),
   };

@@ -15,6 +15,10 @@ export async function GET() {
       slug: slugify(item.nome),
       precoCentavos: Math.round(item.preco * 100),
       foto: fotoDoProduto(item.nome),
+      categoria: item.categoria,
+      // O catálogo já omite itens esgotados. Restam só é publicado como faixa curta (1–5),
+      // para a automação evitar recomendar algo com poucas unidades.
+      ...(typeof item.restam === "number" && item.restam >= 1 && item.restam <= 5 ? { restam: item.restam } : {}),
       busca: normalizarBusca(`${nome} ${item.nome} ${item.lab} ${item.categoria}`),
     };
   });

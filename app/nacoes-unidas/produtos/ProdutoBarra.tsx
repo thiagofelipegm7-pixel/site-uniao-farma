@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { trackEvent } from "../../analytics";
 import { registrarEtapa } from "../../funil";
 import { abrirReserva } from "../../reserva/abrir-reserva";
@@ -38,6 +38,8 @@ export default function ProdutoBarra({ unitId, nome, precoCentavos, foto, max: m
   const [abrirOpcoes, setAbrirOpcoes] = useState(false);
   const [escolhida, setEscolhida] = useState(1);
   const [cartaoVisivel, setCartaoVisivel] = useState(false);
+  const linkTratado = useRef(false);
+  const [avisoLink, setAvisoLink] = useState("");
   // Fora do efeito: o JSX do Avise-me precisa desta variável no render (dentro do useEffect ela não existia e a PDP dava 500).
   const semEstoque = maxPublicado === 0;
   // A barra fixa do celular só aparece depois que o botão do cartão sai de vista (evita dois botões iguais na mesma tela).
@@ -65,6 +67,39 @@ export default function ProdutoBarra({ unitId, nome, precoCentavos, foto, max: m
   const max = nivel !== undefined && nivel >= 1 && nivel <= 5 ? nivel : maxPublicado;
   const tetoProduto = tetoDoItem({ max });
   const restante = Math.max(0, tetoProduto - qtdProduto);
+
+  // Links de seleção podem adicionar diretamente à cesta local do aparelho. A página consome o parâmetro
+  // antes de atualizar a reserva, para um refresh não adicionar outra unidade.
+  useEffect(() => {
+    if (linkTratado.current || typeof window === "undefined") return;
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("adicionar") !== "1") return;
+    linkTratado.current = true;
+    url.searchParams.delete("adicionar");
+    window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+
+    if (apresentacoes && apresentacoes.length > 1) {
+      setAbrirOpcoes(true);
+      return;
+    }
+    if (acabou || restante === 0) {
+      setAvisoLink("Este produto não está disponível para adicionar à cesta agora.");
+      return;
+    }
+
+    atualizarReserva((estadoAtual) => adicionar(estadoAtual, {
+      unitId,
+      nome,
+      precoCentavos,
+      foto,
+      ...(promocaoEfetiva ? { promocao: promocaoEfetiva } : {}),
+      ...(max ? { max } : {}),
+      ...(slug ? { slug } : {}),
+    }, 1));
+    trackEvent("reserva_add", { unit: unitId, source: "produto_link" });
+    registrarEtapa("add");
+    abrirReserva();
+  }, [acabou, apresentacoes, foto, max, nome, precoCentavos, promocaoEfetiva, restante, slug, unitId]);
 
   if (apresentacoes && apresentacoes.length > 1) {
     const precoMinimo = Math.min(...apresentacoes.map((a) => a.precoCentavos));
@@ -101,6 +136,7 @@ export default function ProdutoBarra({ unitId, nome, precoCentavos, foto, max: m
         <button type="button" className="produto-adicionar" disabled>
           Acabou agora na loja
         </button>
+        {avisoLink ? <p className="produto-nota" role="status">{avisoLink}</p> : null}
       </div>
     );
   }
@@ -118,6 +154,7 @@ export default function ProdutoBarra({ unitId, nome, precoCentavos, foto, max: m
   return (
     <div className={bloco ? "produto-barra produto-barra--bloco" : cartaoVisivel ? "produto-barra is-oculta" : "produto-barra"}>
       {qtd === 0 ? <p className="produto-barra-preco"><small>{promocaoEfetiva ? "Leve mais e pague menos · preço por unidade" : "Preço"}</small><strong>{formatarCentavos(precoCentavos)}</strong></p> : null}
+      {avisoLink ? <p className="produto-nota" role="status">{avisoLink}</p> : null}
       {promocaoEfetiva ? <p className="produto-barra-promocao">{(promocaoEfetiva.faixas ?? []).map((faixa) => `${faixa.quantidade} un.: ${formatarCentavos(faixa.precoUnitarioCentavos)} cada`).join(" · ")}</p> : null}
       {bloco && qtd === 0 && restante > 0 ? (
         <div className="produto-qtd">

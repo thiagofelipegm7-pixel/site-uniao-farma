@@ -710,7 +710,12 @@ export default function PainelFotos({ modo = "completo", titulo = "Produtos", de
   }
 
   async function salvarDescricao(l: LinhaFoto, texto: string, fonte: string) {
-    const novo = texto.replace(/\s+/g, " ").trim();
+    const novo = texto
+      .replace(/\r\n?/g, "\n")
+      .split(/\n\s*\n/)
+      .map((paragrafo) => paragrafo.replace(/\s+/g, " ").trim())
+      .filter(Boolean)
+      .join("\n\n");
     const atual = descricaoAtual(l);
     if (novo === atual.texto.trim() && fonte.trim() === atual.fonte.trim()) return;
     if (!novo && atual.origem !== "painel") return;
