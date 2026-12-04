@@ -987,7 +987,10 @@ export default function PainelFotos({ modo = "completo", titulo = "Produtos", de
                   <p className={marcaAtual(l).texto ? "pf-card-lab" : "pf-card-lab pf-card-lab-vazio"}>{marcaAtual(l).texto || "Sem marca informada"}</p>
                   <dl className="pf-card-dados">
                     <div><dt>Categoria</dt><dd>{categoriaEfetiva(l)}</dd></div>
-                    <div><dt>Código</dt><dd className="pf-mono" title={l.ean}>{l.semCodigo ? "sem código" : l.ean}</dd></div>
+                    <div><dt>Código</dt><dd className="pf-mono" title={l.ean}>{l.semCodigo ? "sem código" : l.ean}</dd>
+                      {l.semCodigo ? null : <button type="button" className="pf-copiar" aria-label={`Copiar código ${l.ean}`} onClick={() => void copiarCodigo(l.ean)}>{copiado === l.ean ? "Copiado ✓" : "Copiar"}</button>}
+                      {copiado === l.ean ? <span className="pf-copiar-aviso" role="status">Código {l.ean} copiado</span> : null}
+                    </div>
                     <div><dt>Preço</dt><dd className="pf-preco">{REAIS.format(l.preco)}</dd></div>
                   </dl>
                 </article>
