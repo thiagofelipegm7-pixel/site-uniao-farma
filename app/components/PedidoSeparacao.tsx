@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { gerarHtmlEtiquetaSacola, type AlertasFarmacia, type OpcoesEtiqueta } from "../expedicao";
+import { gerarHtmlEtiquetaSacola, ROTULO_PAGAMENTO, type AlertasFarmacia, type FormaPagamentoEtiqueta, type OpcoesEtiqueta } from "../expedicao";
 import "./pedido-separacao.css";
 
 type EstadoItem = "pendente" | "separado" | "indisponivel" | "substituido";
@@ -88,6 +88,7 @@ export default function PedidoSeparacao({
     receita: Boolean(alertasFarmacia?.receita),
     geladeira: Boolean(alertasFarmacia?.geladeira),
     observacao: "",
+    pagamento: "",
   });
 
   useEffect(() => {
@@ -136,7 +137,7 @@ export default function PedidoSeparacao({
         estado: itens[i]?.estado ?? "pendente",
         nota: itens[i]?.nota ?? "",
       })),
-      opcoes: opcoesEtiqueta,
+      opcoes: { ...opcoesEtiqueta, maquininha: opcoesEtiqueta.pagamento === "maquininha" },
     });
     const popup = window.open("", "_blank", "width=420,height=680");
     if (popup) {
@@ -229,48 +230,6 @@ export default function PedidoSeparacao({
         </div>
       </div>
 
-      <ol className="pedido-separacao-itens">
-        {itensPedido.map((produto, indice) => {
-          const item = itens[indice] ?? { estado: "pendente" as const, nota: "" };
-          return <li key={`${produto.nome}-${indice}`}>
-            <span className="pedido-produto"><strong>{produto.quantidade}× {produto.nome}</strong></span>
-            {!somenteLeitura ? <label className="pedido-item-estado"><span>Status do item</span>
-              <select value={item.estado} disabled={salvando} onChange={(event) => {
-                const estado = event.target.value as EstadoItem;
-                setItens((atuais) => atuais.map((atual, i) => i === indice ? { ...atual, estado } : atual));
-                setDirty(true);
-              }}>{Object.entries(ROTULO_ITEM).map(([valor, rotulo]) => <option key={valor} value={valor}>{rotulo}</option>)}</select>
-            </label> : <span className="pedido-item-estado-texto">{ROTULO_ITEM[item.estado]}</span>}
-            {!somenteLeitura && (item.estado === "indisponivel" || item.estado === "substituido") ? <label className="pedido-item-nota"><span>{item.estado === "substituido" ? "Qual item foi oferecido?" : "Qual o motivo ou alternativa?"}</span>
-              <input maxLength={160} value={item.nota} disabled={salvando} onChange={(event) => {
-                setItens((atuais) => atuais.map((atual, i) => i === indice ? { ...atual, nota: event.target.value } : atual));
-                setDirty(true);
-              }} placeholder="Registre a informação para a equipe" />
-            </label> : null}
-          </li>;
-        })}
-      </ol>
-
-      {faltaDeItem ? <p className="pedido-separacao-aviso">Há item em falta. Aguarde a decisão do cliente antes de marcar o pedido como pronto.</p> : null}
-      {itens.some((item) => item.estado === "substituido") ? <p className="pedido-separacao-aviso">Marque um item como substituído somente após o cliente aceitar. Registre qual produto será colocado.</p> : null}
-      <div className="pedido-separacao-controles">
-        {!somenteLeitura ? <>
-          <label>Responsável pela separação
-            <input minLength={2} maxLength={40} value={responsavel} disabled={salvando} onChange={(event) => { setResponsavel(event.target.value); setDirty(true); }} placeholder="Nome de quem está separando" />
-          </label>
-          <label>Próxima etapa
-            <select value={etapa} disabled={salvando} onChange={(event) => { setEtapa(event.target.value as EtapaEscolha); setDirty(true); }}>
-              {transicoes.map((valor) => <option key={valor} value={valor}>{ROTULO_ETAPA[valor]}</option>)}
-            </select>
-          </label>
-          {etapa === "pronto" && !completo ? <p className="pedido-separacao-aviso">Ainda faltam {itens.length - totalSeparado} item(ns) para conferir.</p> : null}
-          <button type="button" onClick={() => void salvar()} disabled={salvando || !dirty || responsavel.trim().length < 2}>
-            {salvando ? "Salvando…" : "Salvar separação"}
-          </button>
-        </> : <p>Esta etapa está encerrada. Se o pedido já foi entregue ou retirado, registre também a venda como concluída na aba Pré-vendas.</p>}
-      </div>
-      {erro ? <p className="pedido-separacao-erro" role="alert">{erro}</p> : null}
-      {mensagem ? <p role="status">{mensagem}</p> : null}
       <div className="pedido-expedicao-barra">
         <button
           type="button"
@@ -299,8 +258,14 @@ export default function PedidoSeparacao({
       {etiquetaAberta ? (
         <div className="pedido-etiqueta-painel">
           <p className="pedido-etiqueta-titulo">Alertas da sacola (opcional)</p>
+          <label className="pedido-etiqueta-obs">
+            <span>Forma de pagamento</span>
+            <select value={opcoesEtiqueta.pagamento} onChange={(e) => setOpcoesEtiqueta((o) => ({ ...o, pagamento: e.target.value as FormaPagamentoEtiqueta }))}>
+              <option value="" disabled hidden></option>
+              {(Object.keys(ROTULO_PAGAMENTO) as Array<Exclude<FormaPagamentoEtiqueta, "">>).map((valor) => <option key={valor} value={valor}>{ROTULO_PAGAMENTO[valor]}</option>)}
+            </select>
+          </label>
           <div className="pedido-etiqueta-opcoes">
-            <label><input type="checkbox" checked={opcoesEtiqueta.maquininha} onChange={(e) => setOpcoesEtiqueta((o) => ({ ...o, maquininha: e.target.checked }))} /> Maquininha</label>
             <label><input type="checkbox" checked={opcoesEtiqueta.troco} onChange={(e) => setOpcoesEtiqueta((o) => ({ ...o, troco: e.target.checked }))} /> Levar troco</label>
             <label><input type="checkbox" checked={opcoesEtiqueta.receita} onChange={(e) => setOpcoesEtiqueta((o) => ({ ...o, receita: e.target.checked }))} /> Recolher receita</label>
             <label><input type="checkbox" checked={opcoesEtiqueta.geladeira} onChange={(e) => setOpcoesEtiqueta((o) => ({ ...o, geladeira: e.target.checked }))} /> Geladeira / Termolábil</label>
@@ -319,6 +284,65 @@ export default function PedidoSeparacao({
           </button>
         </div>
       ) : null}
+
+      <ol className="pedido-separacao-itens">
+        {itensPedido.map((produto, indice) => {
+          const item = itens[indice] ?? { estado: "pendente" as const, nota: "" };
+          return <li key={`${produto.nome}-${indice}`}>
+            <span className="pedido-produto"><strong>{produto.quantidade}× {produto.nome}</strong></span>
+            {!somenteLeitura ? <div className="pedido-item-acoes" role="group" aria-label={`Situação de ${produto.nome}`}>
+              {([
+                ["separado", "Marcar separado", "Separado ✓", `Marcar separado: ${produto.nome}`],
+                ["indisponivel", "Em falta", "Em falta ✓", `Em falta: ${produto.nome}`],
+                ["substituido", "Substituído", "Substituído ✓", `Substituído: ${produto.nome}`],
+              ] as const).map(([alvo, rotulo, rotuloAtivo, nomeAcessivel]) => <button
+                key={alvo}
+                type="button"
+                className="pedido-item-marcar"
+                aria-pressed={item.estado === alvo}
+                aria-label={nomeAcessivel}
+                disabled={salvando}
+                onClick={() => {
+                  const estado: EstadoItem = item.estado === alvo ? "pendente" : alvo;
+                  setItens((atuais) => atuais.map((atual, i) => i === indice ? { ...atual, estado } : atual));
+                  setDirty(true);
+                }}
+              >
+                {item.estado === alvo ? rotuloAtivo : rotulo}
+              </button>)}
+            </div> : null}
+            {somenteLeitura ? <span className="pedido-item-estado-texto">{ROTULO_ITEM[item.estado]}</span> : null}
+            {!somenteLeitura && (item.estado === "indisponivel" || item.estado === "substituido") ? <label className="pedido-item-nota"><span>{item.estado === "substituido" ? "Qual item foi oferecido?" : "Qual o motivo ou alternativa?"}</span>
+              <input maxLength={160} value={item.nota} disabled={salvando} onChange={(event) => {
+                setItens((atuais) => atuais.map((atual, i) => i === indice ? { ...atual, nota: event.target.value } : atual));
+                setDirty(true);
+              }} placeholder="Registre a informação para a equipe" />
+            </label> : null}
+          </li>;
+        })}
+      </ol>
+
+      {faltaDeItem ? <p className="pedido-separacao-aviso">Há item em falta. Aguarde a decisão do cliente antes de marcar o pedido como pronto.</p> : null}
+      {itens.some((item) => item.estado === "substituido") ? <p className="pedido-separacao-aviso">Marque um item como substituído somente após o cliente aceitar. Registre qual produto será colocado.</p> : null}
+      <div className="pedido-separacao-controles">
+        {!somenteLeitura ? <>
+          <p className="pedido-progresso" aria-live="polite">{totalSeparado} de {itens.length} itens separados</p>
+          <label>Responsável pela separação
+            <input minLength={2} maxLength={40} value={responsavel} disabled={salvando} onChange={(event) => { setResponsavel(event.target.value); setDirty(true); }} placeholder="Nome de quem está separando" />
+          </label>
+          <label>Próxima etapa
+            <select value={etapa} disabled={salvando} onChange={(event) => { setEtapa(event.target.value as EtapaEscolha); setDirty(true); }}>
+              {transicoes.map((valor) => <option key={valor} value={valor}>{ROTULO_ETAPA[valor]}</option>)}
+            </select>
+          </label>
+          {etapa === "pronto" && !completo ? <p className="pedido-separacao-aviso">Ainda faltam {itens.length - totalSeparado} item(ns) para conferir.</p> : null}
+          <button type="button" onClick={() => void salvar()} disabled={salvando || !dirty || responsavel.trim().length < 2}>
+            {salvando ? "Salvando…" : "Salvar separação"}
+          </button>
+        </> : <p>Esta etapa está encerrada. Se o pedido já foi entregue ou retirado, registre também a venda como concluída na aba Pré-vendas.</p>}
+      </div>
+      {erro ? <p className="pedido-separacao-erro" role="alert">{erro}</p> : null}
+      {mensagem ? <p role="status">{mensagem}</p> : null}
       {logistica.historico.length ? <details className="pedido-separacao-historico">
         <summary>Histórico da separação</summary>
         <ul>{logistica.historico.slice().reverse().map((evento, i) => <li key={`${evento.em}-${i}`}>{ROTULO_ETAPA[evento.etapa as Etapa] ?? evento.etapa} · {new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Sao_Paulo" }).format(new Date(evento.em))} · {evento.por}</li>)}</ul>
