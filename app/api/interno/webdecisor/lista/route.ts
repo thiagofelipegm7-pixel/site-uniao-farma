@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { STAFF_COOKIE, papelStaff, usuarioDaSessaoStaff } from "../../../../staff-auth";
-import { clientesComPadrao, lerPacote, normalizar, permissoes, produtosComCodigos, semCampos, type Linha } from "../dados";
+import { clientesComPadrao, lerDadosDaAba, normalizar, permissoes, produtosComCodigos, semCampos, type Linha } from "../dados";
 
 /**
  * Lista paginada de uma seção do WebDecisor. Busca, filtro, ordenação e paginação acontecem no servidor.
@@ -22,7 +22,7 @@ export async function GET(request: NextRequest) {
   const aba = params.get("aba") as Aba | null;
   if (!aba || !ABAS.includes(aba)) return NextResponse.json({ error: "seção inválida" }, { status: 400 });
 
-  const r = await lerPacote();
+  const r = await lerDadosDaAba(aba);
   if ("erro" in r) return NextResponse.json({ error: r.erro }, { status: r.status });
   const { pacote } = r;
 

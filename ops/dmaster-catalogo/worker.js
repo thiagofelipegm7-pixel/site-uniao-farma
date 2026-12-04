@@ -564,7 +564,9 @@ async function webdecisorLer(request, env, url) {
 /* Dados INTERNOS do WebDecisor (clientes, vendas dos últimos 12 meses, SNGPC).
    Nunca entram no catálogo público. Só o token de leitura consegue ler; o envio usa o token de upload.
    CPF e CRM chegam já mascarados pelo script do PC. */
+// Índice pequeno (data e contagens) e um arquivo por grupo: a lista lê só o grupo da aba aberta.
 const internoKey = (loja) => "webdecisor-interno:" + loja;
+const grupoKey = (loja, grupo) => "webdecisor-interno:" + loja + ":" + grupo;
 const resumoKey = (loja) => "webdecisor-resumo:" + loja;
 
 async function webdecisorResumoLer(request, env, url) {
@@ -630,7 +632,6 @@ async function webdecisorInterno(request, env) {
     lojas: Array.isArray(data.lojas) ? data.lojas : [],
     codigos: Array.isArray(data.codigos) ? data.codigos : [],
   };
-  const gz = await gzip(enc.encode(JSON.stringify(pacote)));
   const contagens = Object.fromEntries(Object.keys(CAMPOS_INTERNOS).map((g) => [g, pacote[g].length]));
   // Conferência: queda de mais de 10% numa contagem em relação ao envio anterior vira alerta (o envio é guardado mesmo assim).
   const anterior = await env.CATALOGO.getWithMetadata(internoKey(loja));
@@ -638,7 +639,12 @@ async function webdecisorInterno(request, env) {
   const alertas = Object.keys(CAMPOS_INTERNOS)
     .filter((g) => Number(metaAnterior[g] ?? 0) >= 20 && pacote[g].length < Number(metaAnterior[g]) * 0.9)
     .map((g) => ({ grupo: g, anterior: Number(metaAnterior[g]), atual: pacote[g].length }));
-  await env.CATALOGO.put(internoKey(loja), gz, { metadata: { geradoEm: pacote.geradoEm, recebidoEm: pacote.recebidoEm, ...contagens } });
+  // Primeiro os grupos, depois o índice: quem lê o índice novo já encontra os grupos novos.
+  for (const grupo of Object.keys(CAMPOS_INTERNOS)) {
+    const gzGrupo = await gzip(enc.encode(JSON.stringify(pacote[grupo])));
+    await env.CATALOGO.put(grupoKey(loja, grupo), gzGrupo);
+  }
+  await env.CATALOGO.put(internoKey(loja), JSON.stringify({ loja, geradoEm: pacote.geradoEm, recebidoEm: pacote.recebidoEm }), { metadata: { geradoEm: pacote.geradoEm, recebidoEm: pacote.recebidoEm, ...contagens } });
   // Resumos já calculados (totais, períodos, dashboard): o site lê este arquivo pequeno, sem baixar o pacote inteiro.
   await env.CATALOGO.put(resumoKey(loja), JSON.stringify(calcularResumo(pacote)));
   return json({ ok: true, loja, ...contagens, recebidoEm: pacote.recebidoEm, alertas });
@@ -648,8 +654,10 @@ async function webdecisorInternoLer(request, env, url) {
   if (!(await authorized(request, env.READ_TOKEN))) return json({ error: "unauthorized" }, 401);
   const loja = (url.searchParams.get("loja") || "itacolomi").toLowerCase();
   if (!validLoja(loja)) return json({ error: "invalid_loja" }, 400);
-  const gz = await env.CATALOGO.get(internoKey(loja), "arrayBuffer");
-  if (!gz) return json({ error: "not_found", loja }, 404);
+  const grupo = url.searchParams.get("grupo");
+  if (!grupo || !Object.prototype.hasOwnProperty.call(CAMPOS_INTERNOS, grupo)) return json({ error: "grupo_invalido", grupos: Object.keys(CAMPOS_INTERNOS) }, 400);
+  const gz = await env.CATALOGO.get(grupoKey(loja, grupo), "arrayBuffer");
+  if (!gz) return json({ error: "not_found", loja, grupo }, 404);
   const body = new Blob([gz]).stream().pipeThrough(new DecompressionStream("gzip"));
   return new Response(body, { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
 }

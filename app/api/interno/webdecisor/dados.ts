@@ -25,8 +25,6 @@ export type Pacote = {
   codigos?: Linha[];
 };
 
-const globalCache = globalThis as unknown as { __ufWdInterno?: { savedAt: number; pacote: Pacote } };
-
 /** Mesmo padrão das rotas internas do catálogo: binding do Worker ou variável de ambiente. */
 export function segredo(nome: string): string {
   try {
@@ -38,26 +36,55 @@ export function segredo(nome: string): string {
   return process.env[nome]?.trim() || "";
 }
 
-export async function lerPacote(): Promise<{ pacote: Pacote } | { erro: string; status: number }> {
-  const cache = globalCache.__ufWdInterno;
-  if (cache && Date.now() - cache.savedAt < CACHE_MS) return { pacote: cache.pacote };
+/** Grupos de dados que cada aba da lista precisa. Só esses são baixados do Worker. */
+export const GRUPOS_DA_ABA: Record<"clientes" | "vendas" | "compras" | "produtos" | "fornecedores" | "vendedores" | "lojas", string[]> = {
+  clientes: ["clientes"],
+  vendas: ["vendas"],
+  compras: ["compras"],
+  produtos: ["produtos", "codigos"],
+  fornecedores: ["fornecedores"],
+  vendedores: ["vendedores"],
+  lojas: ["lojas"],
+};
+
+const globalGrupos = globalThis as unknown as { __ufWdGrupos?: Record<string, { savedAt: number; linhas: Linha[] }> };
+
+/** Lê um grupo do envio (um arquivo do Worker por grupo), com cache de 5 minutos. */
+export async function lerGrupo(grupo: string): Promise<{ linhas: Linha[] } | { erro: string; status: number }> {
+  const cache = (globalGrupos.__ufWdGrupos ??= {});
+  const guardado = cache[grupo];
+  if (guardado && Date.now() - guardado.savedAt < CACHE_MS) return { linhas: guardado.linhas };
 
   const token = segredo("CATALOGO_READ_TOKEN");
   if (!token) return { erro: "CATALOGO_READ_TOKEN não configurado no site", status: 503 };
 
   try {
-    const resposta = await fetch(`${WORKER}/webdecisor/interno?loja=itacolomi`, {
+    const resposta = await fetch(`${WORKER}/webdecisor/interno?loja=itacolomi&grupo=${encodeURIComponent(grupo)}`, {
       headers: { Authorization: `Bearer ${token}` },
       cache: "no-store",
     });
     if (resposta.status === 404) return { erro: "Ainda não chegou nenhum envio do PC da loja", status: 404 };
     if (!resposta.ok) return { erro: `Worker respondeu ${resposta.status}`, status: 502 };
-    const pacote = (await resposta.json()) as Pacote;
-    globalCache.__ufWdInterno = { savedAt: Date.now(), pacote };
-    return { pacote };
+    const linhas = (await resposta.json()) as Linha[];
+    cache[grupo] = { savedAt: Date.now(), linhas };
+    return { linhas };
   } catch {
     return { erro: "Não foi possível falar com o Worker agora", status: 502 };
   }
+}
+
+/** Monta o pacote parcial com só os grupos que a aba usa. */
+export async function lerDadosDaAba(aba: keyof typeof GRUPOS_DA_ABA): Promise<{ pacote: Pacote } | { erro: string; status: number }> {
+  const grupos = GRUPOS_DA_ABA[aba];
+  const lidos = await Promise.all(grupos.map((g) => lerGrupo(g)));
+  const falha = lidos.find((l): l is { erro: string; status: number } => "erro" in l);
+  if (falha) return falha;
+  const pacote: Pacote = { loja: "itacolomi", geradoEm: null, recebidoEm: "", clientes: [], vendas: [], sngpc: [] };
+  grupos.forEach((g, i) => {
+    const linhas = (lidos[i] as { linhas: Linha[] }).linhas;
+    (pacote as unknown as Record<string, Linha[]>)[g] = linhas;
+  });
+  return { pacote };
 }
 
 /** Quem pode ver o quê. Admin vê tudo. Gerente não vê custo, CPF, funcionários nem SNGPC. Atendente vê o necessário para atender. */

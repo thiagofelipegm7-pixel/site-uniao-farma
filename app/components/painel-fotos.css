@@ -1881,3 +1881,9 @@ html body .pf-modal .pf-botao--primario:active:not(:disabled) {
   .painel-fotos .pf-grade--pagina > .pf-card.pf-card--salvo { animation: none; }
   html body .pf-modal .pf-botao--primario:active:not(:disabled) { transition: none !important; }
 }
+
+/* Botão de copiar o código de barras: pílula branca com sombra, alvo de 48 px (A-10), vence o `button { color:#000 }` do a11y.css. */
+html body .painel-fotos .pf-card .pf-copiar { flex: none; min-width: 3rem; min-height: 3rem; padding: 0 1rem; border: 0; border-radius: 999px; background: #ffffff; color: #000000 !important; font: inherit; font-size: 0.8125rem; font-weight: 500; cursor: pointer; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.10); }
+html body .painel-fotos .pf-card .pf-copiar:hover { text-decoration: underline; text-underline-offset: 0.2em; }
+html body .painel-fotos .pf-card .pf-card-dados > div:has(.pf-copiar) { align-items: center; }
+.painel-fotos .pf-copiar-aviso { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
