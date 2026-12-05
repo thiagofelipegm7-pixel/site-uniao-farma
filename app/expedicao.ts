@@ -364,8 +364,8 @@ export function gerarHtmlEtiquetaSacola(dados: DadosEtiquetaSacola): string {
   if (dados.opcoes.geladeira) flagsMarcadas.push("GELADEIRA / TERMOLÁBIL");
 
   const blocoFlags = flagsMarcadas.length
-    ? flagsMarcadas.map((f) => `<span class="flag ativa">■ ${escaparHtml(f)}</span>`).join("")
-    : `<span class="flag">[ ] Maquininha</span><span class="flag">[ ] Troco</span><span class="flag">[ ] Recolher receita</span><span class="flag">[ ] Geladeira</span>`;
+    ? `<section class="flags">${flagsMarcadas.map((f) => `<span class="flag ativa">■ ${escaparHtml(f)}</span>`).join("")}</section>`
+    : "";
 
   const obs = dados.opcoes.observacao.trim().slice(0, 160);
   const clienteNome = dados.cliente?.nome?.trim() ?? "";
@@ -443,7 +443,7 @@ export function gerarHtmlEtiquetaSacola(dados: DadosEtiquetaSacola): string {
   </div>
   ${responsavel ? `<div class="resp">Separado por: <strong>${escaparHtml(responsavel)}</strong></div>` : ""}
   ${dados.opcoes.pagamento ? `<div class="resp"><strong>Pagamento:</strong> ${escaparHtml(ROTULO_PAGAMENTO[dados.opcoes.pagamento])}</div>` : ""}
-  <section class="flags">${blocoFlags}</section>
+  ${blocoFlags}
   ${obs ? `<div class="obs"><strong>Obs.:</strong> ${escaparHtml(obs)}</div>` : ""}
 </body>
 </html>`;
