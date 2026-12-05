@@ -1,8 +1,10 @@
 import { banco, lerExportBruto } from "../../../estoque-fonte";
 import { idPedidoVinculado } from "../../../pedido-vinculado";
 import type { Banco as BancoCompleto } from "../../../nomes-corrigidos";
-import { garantirColunasRetirada } from "../../../retirada";
+import { garantirColunasRetirada, telefoneDoAviso } from "../../../retirada";
 import { detectarAlertasFarmacia, linkRetiradaPronta, linkSaiuEntrega, normalizarChaveProduto } from "../../../expedicao";
+import { validarCliente } from "../../../cliente-pedido";
+import { eanDoSlug, taxaEntregaDoBairro } from "../../../pedido-extras";
 import { nomeDeExibicao } from "../../../nome-exibicao";
 import { acharPorSlug, carregarCatalogoNacoes, slugify } from "../../../nacoes-unidas/produtos/catalogo";
 import { eanDaFoto, FOTOS_NACOES, fotoDoProduto } from "../../../nacoes-unidas/produtos/imagens";
@@ -345,4 +347,85 @@ export async function PATCH(request: Request) {
     .bind(status, new Date().toISOString(), id).run();
   if (!resultado.meta?.changes) return Response.json({ ok: false, erro: "nao_encontrada" }, { status: 404, headers: SEM_CACHE });
   return Response.json({ ok: true }, { headers: SEM_CACHE });
+}
+
+const UNIDADES_INTERNAS = new Set(["fatima", "nacoes", "itacolomi"]);
+const MODOS_INTERNOS = new Set(["retirar", "casa"]);
+const ALFABETO_CODIGO = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+function gerarCodigoPedido(): string {
+  const bytes = new Uint8Array(4);
+  crypto.getRandomValues(bytes);
+  let out = "";
+  for (const b of bytes) out += ALFABETO_CODIGO[b % ALFABETO_CODIGO.length];
+  return out;
+}
+
+/** Cria um novo pedido manualmente pela equipe (telefone/WhatsApp) direto na fila de separação. */
+export async function POST(request: Request) {
+  const corpo = (await request.json().catch(() => null)) as {
+    unidade?: unknown;
+    modo?: unknown;
+    itens?: unknown;
+    comReceita?: unknown;
+    taxaEntregaCentavos?: unknown;
+    cliente?: unknown;
+  } | null;
+
+  if (!corpo || typeof corpo !== "object") {
+    return Response.json({ ok: false, erro: "pedido_invalido", mensagem: "Dados do pedido inválidos." }, { status: 400, headers: SEM_CACHE });
+  }
+
+  const unidade = typeof corpo.unidade === "string" && UNIDADES_INTERNAS.has(corpo.unidade) ? corpo.unidade : "nacoes";
+  const modo = typeof corpo.modo === "string" && MODOS_INTERNOS.has(corpo.modo) ? (corpo.modo as "retirar" | "casa") : "casa";
+  if (!Array.isArray(corpo.itens) || corpo.itens.length < 1 || corpo.itens.length > 40) {
+    return Response.json({ ok: false, erro: "sem_itens", mensagem: "Adicione pelo menos 1 produto ao pedido." }, { status: 400, headers: SEM_CACHE });
+  }
+
+  const itens: Array<{ nome: string; quantidade: number; precoCentavos: number; ean?: string }> = [];
+  for (const bruto of corpo.itens as Array<{ nome?: unknown; quantidade?: unknown; precoCentavos?: unknown; slug?: unknown; ean?: unknown }>) {
+    const slug = typeof bruto?.slug === "string" ? bruto.slug.trim() : "";
+    const doCatalogo = slug ? itemDoCatalogo(slug) : null;
+    const nome = doCatalogo?.nome ?? (typeof bruto?.nome === "string" ? bruto.nome.replace(/\s+/g, " ").trim().slice(0, 180) : "");
+    const quantidade = Number(bruto?.quantidade);
+    const precoCentavos = doCatalogo?.precoCentavos ?? Number(bruto?.precoCentavos);
+    if (!nome || !Number.isInteger(quantidade) || quantidade < 1 || quantidade > 20 || !Number.isInteger(precoCentavos) || precoCentavos < 1 || precoCentavos > 10_000_000) {
+      return Response.json({ ok: false, erro: "item_invalido", mensagem: "Confira o nome, a quantidade (1 a 20) e o preço de cada produto." }, { status: 400, headers: SEM_CACHE });
+    }
+    const eanLimpo = typeof bruto?.ean === "string" ? bruto.ean.replace(/\D/g, "") : "";
+    const ean = (slug ? eanDoSlug(slug) : null) ?? (eanLimpo.length >= 6 && eanLimpo.length <= 14 ? eanLimpo : null);
+    itens.push({ nome, quantidade, precoCentavos, ...(ean ? { ean } : {}) });
+  }
+
+  const total = itens.reduce((soma, item) => soma + item.precoCentavos * item.quantidade, 0);
+  if (!Number.isSafeInteger(total) || total > 500_000_000) {
+    return Response.json({ ok: false, erro: "total_invalido", mensagem: "Total do pedido inválido." }, { status: 400, headers: SEM_CACHE });
+  }
+
+  const db = banco() as Banco | null;
+  if (!db) return Response.json({ ok: false, erro: "sem_banco", mensagem: "Banco indisponível." }, { status: 503, headers: SEM_CACHE });
+
+  const cliente = validarCliente(modo, corpo.cliente);
+  const bairroDoCliente = corpo.cliente && typeof corpo.cliente === "object" ? (corpo.cliente as Record<string, unknown>).bairro : undefined;
+  const taxaExplicita = Number.isInteger(corpo.taxaEntregaCentavos) && Number(corpo.taxaEntregaCentavos) >= 0 && Number(corpo.taxaEntregaCentavos) <= 50_000
+    ? Number(corpo.taxaEntregaCentavos)
+    : null;
+  const taxaEntrega = modo === "casa" ? (taxaExplicita !== null ? taxaExplicita : taxaEntregaDoBairro(bairroDoCliente)) : 0;
+  const avisoTelefone = modo === "retirar" ? telefoneDoAviso(modo, cliente.telefone) : null;
+  const comReceita = corpo.comReceita === true ? 1 : 0;
+  const agora = new Date().toISOString();
+  const id = crypto.randomUUID();
+  const requestId = crypto.randomUUID();
+  const codigo = gerarCodigoPedido();
+
+  try {
+    await prepararTabela(db);
+    await garantirColunasRetirada(db as unknown as BancoCompleto);
+    await db.prepare("INSERT INTO pre_venda (id, request_id, codigo, unidade, modo, itens_json, total_centavos, status, criado_em, atualizado_em, aviso_telefone, com_receita, cliente_nome, cliente_endereco, cliente_telefone, forma_pagamento, taxa_entrega_centavos) VALUES (?, ?, ?, ?, ?, ?, ?, 'nova', ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .bind(id, requestId, codigo, unidade, modo, JSON.stringify(itens), total, agora, agora, avisoTelefone, comReceita, cliente.nome, cliente.endereco, cliente.telefone, cliente.pagamento, taxaEntrega).run();
+  } catch {
+    return Response.json({ ok: false, erro: "falha_ao_gravar", mensagem: "Não foi possível criar o pedido. Tente novamente." }, { status: 503, headers: SEM_CACHE });
+  }
+
+  return Response.json({ ok: true, id, codigo }, { status: 201, headers: SEM_CACHE });
 }

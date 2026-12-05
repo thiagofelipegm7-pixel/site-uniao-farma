@@ -1403,3 +1403,215 @@ html body .sep-pagina .fila-chip.sep-chip-alerta.is-ativo.is-ativo {
   font-size: 0.82rem;
   color: #475569;
 }
+
+/* Botão + Novo pedido e modal */
+html body .sep-topo .sep-btn-novo-pedido.sep-btn-novo-pedido {
+  border-color: #0f766e;
+  background: #0f766e !important;
+  color: #ffffff !important;
+  font-weight: 600;
+}
+html body .sep-topo .sep-btn-novo-pedido.sep-btn-novo-pedido:hover {
+  background: #115e59 !important;
+  border-color: #115e59;
+}
+.sep-novo-modal {
+  width: min(44rem, 100%);
+  max-height: 90vh;
+  overflow-y: auto;
+  display: grid;
+  gap: 1rem;
+  text-align: left;
+}
+.sep-novo-topo {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid #e2e8f0;
+}
+.sep-novo-topo h2 {
+  margin: 0 0 0.2rem;
+  font-size: 1.2rem;
+  color: #0f172a;
+}
+.sep-novo-secao {
+  display: grid;
+  gap: 0.65rem;
+  padding-bottom: 0.85rem;
+  border-bottom: 1px solid #f1f5f9;
+}
+.sep-novo-campo {
+  display: grid;
+  gap: 0.3rem;
+}
+.sep-novo-campo > span {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: #334155;
+}
+.sep-novo-campo input,
+.sep-novo-campo select {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 2.55rem;
+  padding: 0 0.75rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 9px;
+  background: #ffffff;
+  color: #0f172a;
+  font: inherit;
+  font-size: 0.9rem;
+}
+.sep-novo-campo input:focus,
+.sep-novo-campo select:focus {
+  outline: none;
+  border-color: #0f172a;
+  box-shadow: 0 0 0 3px rgba(15, 23, 42, 0.09);
+}
+.sep-novo-grade-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.65rem;
+}
+.sep-novo-grade-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.55rem;
+}
+.sep-novo-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.sep-novo-resultados {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  background: #ffffff;
+  overflow: hidden;
+}
+.sep-novo-resultados li + li {
+  border-top: 1px solid #f1f5f9;
+}
+html body .sep-novo-modal .sep-novo-resultado-btn.sep-novo-resultado-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  width: 100%;
+  padding: 0.6rem 0.85rem;
+  border: 0;
+  background: #ffffff !important;
+  color: #0f172a !important;
+  text-align: left;
+  font: inherit;
+  font-size: 0.88rem;
+  cursor: pointer;
+}
+html body .sep-novo-modal .sep-novo-resultado-btn.sep-novo-resultado-btn:hover {
+  background: #f8fafc !important;
+}
+.sep-novo-resultado-nome {
+  display: grid;
+  gap: 0.1rem;
+}
+.sep-novo-resultado-nome small {
+  font-size: 0.76rem;
+  color: #64748b;
+}
+.sep-novo-avulso-bar {
+  display: flex;
+}
+.sep-novo-avulso-box {
+  display: grid;
+  gap: 0.6rem;
+  padding: 0.75rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #f8fafc;
+}
+.sep-novo-itens {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.45rem;
+}
+.sep-novo-item-linha {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #ffffff;
+}
+.sep-novo-item-info {
+  display: grid;
+  gap: 0.1rem;
+  font-size: 0.88rem;
+  color: #0f172a;
+}
+.sep-novo-item-info small {
+  font-size: 0.76rem;
+  color: #64748b;
+}
+.sep-novo-item-qtd {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-weight: 700;
+}
+.sep-novo-item-sub {
+  min-width: 4.5rem;
+  text-align: right;
+  font-size: 0.88rem;
+  color: #0f172a;
+  font-variant-numeric: tabular-nums;
+}
+.sep-novo-dica {
+  margin: 0;
+  font-size: 0.82rem;
+  color: #64748b;
+}
+.sep-novo-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.88rem;
+  font-weight: 500;
+  color: #0f172a;
+  align-self: end;
+  min-height: 2.55rem;
+}
+.sep-novo-rodape {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.sep-novo-totais {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35rem 0.9rem;
+  font-size: 0.88rem;
+  color: #475569;
+  font-variant-numeric: tabular-nums;
+}
+.sep-novo-totais strong {
+  font-size: 1.05rem;
+  color: #0f172a;
+}
+@media (max-width: 640px) {
+  .sep-novo-grade-2,
+  .sep-novo-grade-3 {
+    grid-template-columns: 1fr;
+  }
+}
