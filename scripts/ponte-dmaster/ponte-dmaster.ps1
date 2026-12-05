@@ -81,9 +81,12 @@ function Salvar-Config($cfg) {
 
 function Origem-Permitida([string]$origem) {
   if ([string]::IsNullOrWhiteSpace($origem)) { return $false }
+  if ($origem -eq "https://xn--uniofarmasabar-8gbu.com.br") { return $true }
+  if ($origem -eq "https://www.xn--uniofarmasabar-8gbu.com.br") { return $true }
   if ($origem -eq "https://uniaofarmasabara.com.br") { return $true }
   if ($origem -eq "https://www.uniaofarmasabara.com.br") { return $true }
   if ($origem -match "^https://[a-z0-9-]+\.pages\.dev$") { return $true }
+  if ($origem -match "^https://[a-z0-9.-]+\.workers\.dev$") { return $true }
   if ($origem -match "^http://(localhost|127\.0\.0\.1)(:\d+)?$") { return $true }
   return $false
 }
@@ -178,6 +181,7 @@ try {
           $res.Headers["Vary"] = "Origin"
           $res.StatusCode = 204
         } else {
+          Write-Host "[$(Get-Date -Format 'HH:mm:ss')] Bloqueado OPTIONS de origem: $origem" -ForegroundColor Red
           $res.StatusCode = 403
         }
         $res.OutputStream.Close()
@@ -185,6 +189,7 @@ try {
       }
 
       if ($origem -and -not (Origem-Permitida $origem)) {
+        Write-Host "[$(Get-Date -Format 'HH:mm:ss')] Bloqueado $metodo de origem: $origem" -ForegroundColor Red
         Enviar-RespostaJson $res 403 @{ ok = $false; erro = "origem_nao_permitida" } ""
         continue
       }
