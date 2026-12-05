@@ -5,13 +5,14 @@ export type NivelSla = "normal" | "atencao" | "atrasado";
 export type FiltroEtapaExpedicao = "todas" | "pendente" | "separando" | "aguardando_cliente" | "pronto" | "saida";
 export type FiltroModoExpedicao = "todos" | "casa" | "retirar";
 
-export type FormaPagamentoEtiqueta = "" | "ja_pago" | "pix_entrega" | "dinheiro" | "maquininha";
+export type FormaPagamentoEtiqueta = "" | "ja_pago" | "pix_entrega" | "dinheiro" | "dinheiro_sem_troco" | "maquininha";
 
 /** Rótulos da forma de pagamento impressos na etiqueta. Vazio = nada escolhido: a linha não aparece. */
 export const ROTULO_PAGAMENTO: Record<Exclude<FormaPagamentoEtiqueta, "">, string> = {
   ja_pago: "Só Entregar",
   pix_entrega: "Pix na entrega",
   dinheiro: "Dinheiro",
+  dinheiro_sem_troco: "Dinheiro (sem troco)",
   maquininha: "Cartão na maquininha",
 };
 
@@ -191,7 +192,7 @@ export function opcoesEtiquetaDoPedido(dados: {
     pagamento = "maquininha";
     maquininha = true;
   } else if (/dinheiro/i.test(pg)) {
-    pagamento = "dinheiro";
+    pagamento = /sem troco/i.test(pg) || dados.trocoCentavos === 0 ? "dinheiro_sem_troco" : "dinheiro";
   }
   const troco = Boolean(dados.trocoCentavos && dados.trocoCentavos > 0);
   const observacao = troco && dados.trocoCentavos ? `Levar troco: ${formatarReais(dados.trocoCentavos)}` : "";

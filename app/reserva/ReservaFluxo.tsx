@@ -281,7 +281,7 @@ export default function ReservaFluxo() {
         ...(retirar ? {} : { rua: rua.trim(), bairro }),
         ...(avisoOk ? { telefone: celularAviso } : {}),
         ...(pagamento ? { pagamento } : {}),
-        ...(trocoCentavos ? { trocoCentavos } : {}),
+        ...(trocoCentavos !== undefined ? { trocoCentavos } : {}),
       },
       ...(querLembrete && celularOk ? { lembrete: { consentimento: true, nome: nome.trim(), telefone: celularLembrete } } : {}),
       ...(querAvaliacao && celularOk ? { avaliacao: { consentimento: true, nome: nome.trim(), telefone: celularLembrete } } : {}),

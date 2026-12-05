@@ -164,6 +164,10 @@ test("opcoesEtiquetaDoPedido preenche pagamento, troco e alertas automaticamente
   assert.equal(dinheiroTroco.troco, true);
   assert.ok(dinheiroTroco.observacao.includes("25,00"));
 
+  const dinheiroSemTroco = opcoesEtiquetaDoPedido({ modo: "casa", pagamento: "Dinheiro (sem troco)", trocoCentavos: 0 });
+  assert.equal(dinheiroSemTroco.pagamento, "dinheiro_sem_troco");
+  assert.equal(dinheiroSemTroco.troco, false);
+
   const cartao = opcoesEtiquetaDoPedido({ modo: "casa", pagamento: "Cartão de crédito" });
   assert.equal(cartao.pagamento, "maquininha");
   assert.equal(cartao.maquininha, true);
