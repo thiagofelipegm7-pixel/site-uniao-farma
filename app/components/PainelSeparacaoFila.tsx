@@ -16,6 +16,7 @@ import {
   proximaEtapaSeparacao,
 } from "../expedicao";
 import type { PreVendaOperacional } from "./PreVendasPainel";
+import ModalNovoPedido from "./ModalNovoPedido";
 import { telefoneLegivel, trocoCalculado, valorPagoDoPagamento } from "../cliente-pedido";
 import {
   mensagemErroPonte,
@@ -111,6 +112,7 @@ export default function PainelSeparacaoFila() {
   const [selecionadoId, setSelecionadoId] = useState<string | null>(null);
   const [mobileDetalheAberto, setMobileDetalheAberto] = useState(false);
   const [ajustesAberto, setAjustesAberto] = useState(false);
+  const [novoPedidoAberto, setNovoPedidoAberto] = useState(false);
   const [loteAberto, setLoteAberto] = useState(false);
   const [lotePegos, setLotePegos] = useState<Record<string, boolean>>({});
   const [dandoBaixaLote, setDandoBaixaLote] = useState(false);
@@ -811,7 +813,7 @@ export default function PainelSeparacaoFila() {
       if (emCampo) return;
 
       // Captura global do leitor USB quando o operador está na aba "1. Separar" mesmo sem clicar no campo
-      if (pedidoFoco && aba === "a_separar" && !loteAberto && !fotoAmpliada && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      if (pedidoFoco && aba === "a_separar" && !loteAberto && !fotoAmpliada && !novoPedidoAberto && !e.ctrlKey && !e.altKey && !e.metaKey) {
         const agora = performance.now();
         const gs = globalScanRef.current;
         if (/^[0-9]$/.test(e.key)) {
@@ -853,7 +855,7 @@ export default function PainelSeparacaoFila() {
     };
     window.addEventListener("keydown", aoTeclar);
     return () => window.removeEventListener("keydown", aoTeclar);
-  }, [lista, pedidoFoco, aba, loteAberto, fotoAmpliada, noHistorico, imprimirEtiquetaPedido, processarCodigoLido]);
+  }, [lista, pedidoFoco, aba, loteAberto, fotoAmpliada, novoPedidoAberto, noHistorico, imprimirEtiquetaPedido, processarCodigoLido]);
 
   const pedidoCancelando = confirmandoCancelarId ? pedidos.find((p) => p.id === confirmandoCancelarId) ?? null : null;
   const pedidoConcluindoConfirm = confirmandoConcluirId ? pedidos.find((p) => p.id === confirmandoConcluirId) ?? null : null;
@@ -1386,6 +1388,13 @@ export default function PainelSeparacaoFila() {
         </div>
 
         <div className="sep-topo-acoes">
+          <button
+            type="button"
+            className="fila-chip sep-btn-novo-pedido"
+            onClick={() => setNovoPedidoAberto(true)}
+          >
+            + Novo pedido
+          </button>
           {!noHistorico ? (
             <button type="button" className="fila-chip" onClick={() => { setAba("concluidos"); setMobileDetalheAberto(false); }}>
               Histórico
@@ -1844,6 +1853,20 @@ export default function PainelSeparacaoFila() {
           </div>
         </div>
       ) : null}
+      <ModalNovoPedido
+        aberto={novoPedidoAberto}
+        aoFechar={() => setNovoPedidoAberto(false)}
+        aoCriar={(novoId) => {
+          setNovoPedidoAberto(false);
+          setLoteAberto(false);
+          setAba("a_separar");
+          setFiltroModo("todos");
+          setSelecionadoId(novoId);
+          setMobileDetalheAberto(true);
+          if (somAtivo) tocarAlertaSonoro("ok");
+          void carregar();
+        }}
+      />
     </div>
   );
 }
