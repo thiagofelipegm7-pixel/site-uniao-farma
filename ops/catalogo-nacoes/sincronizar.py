@@ -164,7 +164,8 @@ def mudou_de_verdade(cat_antigo, rx_antigo, cat_novo, rx_novo, revisao_antiga=No
         return True
     if revisao_antiga is not None and revisao_antiga != revisao_nova:
         return True  # a fila de revisão mudou: publica para o painel mostrar o que está esperando
-    return (cat_antigo.get("geradoEm") or "") != (cat_novo.get("geradoEm") or "")
+    return any((antigo.get("geradoEm") or "") != (novo.get("geradoEm") or "")
+               for antigo, novo in ((cat_antigo, cat_novo), (rx_antigo, rx_novo)))
 
 
 def ler(p):
@@ -279,8 +280,12 @@ def main(argv):
     gerado = validar_origem(origem)
     cat_antigo, rx_antigo = ler(os.path.join(DADOS, "catalogo-nacoes.json")), ler(os.path.join(DADOS, "receita-nacoes.json"))
     antigo_gerado = analisar_data(cat_antigo.get("geradoEm"))
-    if antigo_gerado and gerado <= antigo_gerado:
-        resumo(f"Sem novidade: o envio do PC ({origem['geradoEm']}) não é mais novo que o catálogo do site ({cat_antigo['geradoEm']}).")
+    receita_gerada = analisar_data(rx_antigo.get("geradoEm"))
+    # O modo só estoque avança apenas o catálogo público. O próximo completo
+    # pode usar o mesmo envio para aplicar preços/listas, sem retroceder o estoque.
+    anterior = antigo_gerado if so_estoque else receita_gerada
+    if (anterior and gerado <= anterior) or (antigo_gerado and gerado < antigo_gerado):
+        resumo(f"Sem novidade: o envio do PC ({origem['geradoEm']}) já foi aplicado neste modo ou é anterior ao catálogo do site ({cat_antigo['geradoEm']}).")
         saida_github("mudou", "false")
         return 0
     with tempfile.TemporaryDirectory() as tmp:
@@ -335,6 +340,8 @@ def main(argv):
                 return {"revisao": sem_data(arq("revisao-pendente.json")), "nomes": arq("nomes-corrigidos.json"), "controlados": arq("controlados-overrides.json"), "categorias": arq("categorias-overrides.json"), "marcas": arq("marcas-corrigidas.json"), "descricoes": arq("descricoes-painel.json"), "palavras": arq("palavras-busca.json")}
             rev_ant, rev_nov = _extras(os.path.join(tmp, "dados")), _extras(DADOS)
             validar_saida(cat_antigo, rx_antigo, cat_novo, rx_novo, forcar)
+            if any(analisar_data(dados.get("geradoEm")) != gerado for dados in (cat_novo, rx_novo)):
+                raise Recusa("catálogo e listas gerados devem ter a data do mesmo envio")
         except Recusa:
             restaurar(tmp)
             raise

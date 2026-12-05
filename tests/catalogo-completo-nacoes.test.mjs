@@ -27,7 +27,12 @@ test("dados estáticos: têm data dos dados (atualizada pela sincronização aut
   const rx = await json(`${D}/receita-nacoes.json`);
   assert.match(cat.geradoEm, /^20\d\d-\d\d-\d\dT/);
   assert.match(rx.geradoEm, /^20\d\d-\d\d-\d\dT/);
-  assert.equal(rx.geradoEm, cat.geradoEm);
+  // O modo só estoque pode avançar o catálogo público, mas nunca as listas de receita.
+  const { instanteDoGeradoEm } = await import("../app/catalogo-painel.ts");
+  const completa = instanteDoGeradoEm(rx.geradoEm);
+  const estoque = instanteDoGeradoEm(cat.geradoEm);
+  assert.ok(completa !== null && estoque !== null && completa <= estoque,
+    "as listas de receita não podem ter uma data posterior à do catálogo público");
   assert.equal(rx.totalReceita, rx.receita.length);
   assert.equal(rx.totalControlados, rx.controlados.length);
   assert.equal(rx.totalConsulte, rx.consulte.length);

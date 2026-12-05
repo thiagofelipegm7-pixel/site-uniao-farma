@@ -1,5 +1,7 @@
-import copy, os, sys, unittest
+import copy, json, os, sys, tempfile, unittest
 from datetime import datetime, timezone, timedelta
+from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import sincronizar as S
@@ -117,6 +119,12 @@ class Mudanca(unittest.TestCase):
         rx = copy.deepcopy(restritos()); rx["geradoEm"] = novo["geradoEm"]
         self.assertTrue(S.mudou_de_verdade(catalogo(), restritos(), novo, rx))
 
+    def test_avanco_so_da_data_da_receita_publica(self):
+        cat, rx = catalogo(), restritos()
+        cat["geradoEm"] = "2026-10-31T23:00:00"
+        rx_nova = dict(rx, geradoEm=cat["geradoEm"])
+        self.assertTrue(S.mudou_de_verdade(cat, rx, cat, rx_nova))
+
     def test_nada_mudou_nao_publica(self):
         self.assertFalse(S.mudou_de_verdade(catalogo(), restritos(), catalogo(), restritos()))
 
@@ -127,10 +135,6 @@ class Mudanca(unittest.TestCase):
     def test_preco_mudou_publica(self):
         novo = catalogo(); novo["itens"][5]["preco"] = 11.0
         self.assertTrue(S.mudou_de_verdade(catalogo(), restritos(), novo, restritos()))
-
-
-if __name__ == "__main__":
-    unittest.main()
 
 
 class SoEstoque(unittest.TestCase):
@@ -161,3 +165,67 @@ class SoEstoque(unittest.TestCase):
         novo = {"itens": [{"nome": "A", "lab": "L"}, {"nome": "A", "lab": "L", "restam": 1}]}
         self.assertEqual(S.aplicar_estoque(antigo, novo), 0)
         self.assertEqual(antigo["itens"][0]["restam"], 3)
+
+
+class ModosDeSincronizacao(unittest.TestCase):
+    def test_estoque_e_completo_podem_usar_o_mesmo_envio(self):
+        antigo, rx_antiga = catalogo(), restritos()
+        envio = origem()
+        novo, rx_nova = copy.deepcopy(antigo), copy.deepcopy(rx_antiga)
+        novo["geradoEm"] = rx_nova["geradoEm"] = envio["geradoEm"]
+        novo["itens"][0].update(restam=2, preco=11.0)
+
+        validar_origem = S.validar_origem
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            dados, publico = base / "dados", base / "publico"
+            dados.mkdir()
+            publico.mkdir()
+            arquivo = base / "export.json"
+            cat_path, rx_path = (dados / nome for nome in S.ARQUIVOS_META)
+
+            def gravar(path, valor):
+                path.write_text(json.dumps(valor), encoding="utf-8")
+
+            def gerar(*cmd):
+                if Path(cmd[1]).name == "gerar.py":
+                    gravar(cat_path, novo)
+                    gravar(rx_path, rx_nova)
+
+            gravar(cat_path, antigo)
+            gravar(rx_path, rx_antiga)
+            gravar(arquivo, envio)
+            with (
+                patch.multiple(S, DADOS=str(dados), PUBLICO=str(publico), rodar=gerar),
+                patch.object(S, "validar_origem", side_effect=lambda d: validar_origem(d, AGORA)),
+                patch.object(S, "saida_github") as saida,
+                patch.object(S, "resumo"),
+            ):
+                args = ["--arquivo", str(arquivo)]
+                self.assertEqual(S.main(args + ["--so-estoque"]), 0)
+                cat_estoque = S.ler(cat_path)
+                self.assertEqual(cat_estoque["geradoEm"], envio["geradoEm"])
+                self.assertEqual(cat_estoque["itens"][0]["restam"], 2)
+                self.assertEqual(cat_estoque["itens"][0]["preco"], 10.0)
+                self.assertEqual(S.ler(rx_path), rx_antiga)
+
+                # Nem mesmo o modo completo pode retroceder o estoque publicado.
+                anterior = origem(geradoEm="2026-11-05T10:50:00")
+                gravar(arquivo, anterior)
+                self.assertEqual(S.main(args), 0)
+                saida.assert_called_with("mudou", "false")
+                self.assertEqual(S.ler(cat_path), cat_estoque)
+
+                gravar(arquivo, envio)
+                saida.reset_mock()
+                self.assertEqual(S.main(args), 0)
+                self.assertEqual(S.ler(cat_path), novo)
+                self.assertEqual(S.ler(rx_path), rx_nova)
+                saida.assert_any_call("mudou", "true")
+
+                self.assertEqual(S.main(args), 0)
+                saida.assert_called_with("mudou", "false")
+
+
+if __name__ == "__main__":
+    unittest.main()

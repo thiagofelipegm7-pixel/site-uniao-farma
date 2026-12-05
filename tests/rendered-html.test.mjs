@@ -38,12 +38,11 @@ test("renders the local SEO home page with conversion and schema signals", async
   assert.doesNotMatch(html, /"@type":"FAQPage"/);
   assert.match(html, /"@type":"BreadcrumbList"/);
   // A entrada para o WhatsApp é a cesta (cartão marinho -> catálogo -> /reserva) e o botão flutuante.
-  assert.match(html, /Peça pelo WhatsApp/);
+  assert.match(html, /peça pelo WhatsApp/i);
   assert.match(html, /href="\/nacoes-unidas\/produtos"/);
   assert.match(html, /aria-label="[^"]*[Cc]esta/); // a cesta fica no cabeçalho (sem barra fixa de baixo)
-  // Por enquanto o site mostra só a loja Nações Unidas.
-  assert.match(html, /Nações Unidas/);
-  assert.doesNotMatch(html, /Nossa Senhora de Fátima/);
+  // A descrição da home apresenta as três lojas; a cesta mantém o catálogo de Nações Unidas.
+  assert.match(html, /<meta name="description" content="[^"]*Nações Unidas[^"]*Fátima[^"]*Itacolomi/i);
   assert.equal((html.match(/<h1\b/gi) ?? []).length, 1);
 });
 
@@ -473,9 +472,9 @@ test("cache: feed e catálogo não saem com max-age=0; HTML público tem s-maxag
   assert.match(reservaCc, /no-store/);
 });
 
-test("palavra 'drogaria' nos títulos da home e das lojas", async () => {
+test("títulos SEO da home das três lojas e das páginas locais", async () => {
   const expectations = {
-    "/": /<title>Drogaria e Farmácia em Sabará com entrega \| União Farma<\/title>/,
+    "/": /<title>Farmácia em Sabará: 3 lojas e entrega \| União Farma<\/title>/,
     "/farmacia-em-sabara": /<title>Drogaria e Farmácia em Sabará \| União Farma<\/title>/,
     "/fatima": /<title>Drogaria União Farma Fátima \| Farmácia em Sabará<\/title>/,
     "/itacolomi": /<title>Drogaria União Farma Itacolomi \| Farmácia em Sabará<\/title>/,
