@@ -6,15 +6,15 @@
 export const PONTE_DMASTER_URL_PADRAO = "http://127.0.0.1:47821";
 
 /**
- * Códigos EAN-13 internos (prefixo GS1 200, uso interno de loja — nunca colide com produtos 789/790)
- * com dígito verificador válido para cadastro das taxas de entrega no DMaster.
+ * Códigos das taxas de entrega no DMaster (por valor em centavos).
+ * R$ 1, R$ 2 e R$ 5 usam os códigos internos reais do DMaster; R$ 3 e R$ 4 usam EAN-13 internos (GS1 200).
  */
 export const EAN_TAXA_ENTREGA_POR_CENTAVOS: Readonly<Record<number, string>> = {
-  100: "2000000001005",
-  200: "2000000002002",
-  300: "2000000003009",
-  400: "2000000004006",
-  500: "2000000005003",
+  100: "022514", // TAXA DE ENTREGA NACOES (R$ 1,00)
+  200: "020395", // TAXA DE ENTREGA VILA RICA / ITACOLOMI / GEN. CARNEIRO / VILA SAO JOSE (R$ 2,00)
+  300: "2000000003009", // Valparaíso (R$ 3,00)
+  400: "2000000004006", // Coqueiros (R$ 4,00)
+  500: "027818", // TAXA DE ENTREGA IPE AMARELO (R$ 5,00)
 };
 
 /** Retorna o EAN-13 interno cadastrado para a taxa de entrega em centavos, ou null se não houver. */

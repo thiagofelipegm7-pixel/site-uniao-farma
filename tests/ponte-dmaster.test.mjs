@@ -40,16 +40,21 @@ test("mensagemErroPonte traduz erros operacionais da ponte com clareza", () => {
   assert.ok(mensagemErroPonte("chave_invalida").includes("Ajustes"));
 });
 
-test("códigos EAN-13 de taxa de entrega têm dígito verificador válido e entram só em entrega", () => {
-  for (const [centavosStr, ean] of Object.entries(EAN_TAXA_ENTREGA_POR_CENTAVOS)) {
-    assert.match(ean, /^200\d{10}$/, `EAN de ${centavosStr} deve ser 200 + 10 dígitos`);
-    let soma = 0;
-    for (let i = 0; i < 12; i++) soma += Number(ean[i]) * (i % 2 === 0 ? 1 : 3);
-    const dv = (10 - (soma % 10)) % 10;
-    assert.equal(Number(ean[12]), dv, `Dígito verificador inválido para ${ean}`);
+test("códigos de taxa de entrega do DMaster entram só em pedidos de entrega", () => {
+  for (const [centavosStr, codigo] of Object.entries(EAN_TAXA_ENTREGA_POR_CENTAVOS)) {
+    assert.match(codigo, /^\d{6,13}$/, `Código de ${centavosStr} deve conter entre 6 e 13 dígitos`);
+    if (codigo.length === 13) {
+      let soma = 0;
+      for (let i = 0; i < 12; i++) soma += Number(codigo[i]) * (i % 2 === 0 ? 1 : 3);
+      const dv = (10 - (soma % 10)) % 10;
+      assert.equal(Number(codigo[12]), dv, `Dígito verificador inválido para ${codigo}`);
+    }
   }
-  assert.equal(eanTaxaEntrega(100), "2000000001005");
-  assert.equal(eanTaxaEntrega(500), "2000000005003");
+  assert.equal(eanTaxaEntrega(100), "022514");
+  assert.equal(eanTaxaEntrega(200), "020395");
+  assert.equal(eanTaxaEntrega(300), "2000000003009");
+  assert.equal(eanTaxaEntrega(400), "2000000004006");
+  assert.equal(eanTaxaEntrega(500), "027818");
   assert.equal(eanTaxaEntrega(700), null);
 
   const entrega = prepararItensParaPonte(
@@ -59,7 +64,7 @@ test("códigos EAN-13 de taxa de entrega têm dígito verificador válido e entr
   );
   assert.equal(entrega.taxaEntregaIncluida, true);
   assert.equal(entrega.itensValidos.length, 2);
-  assert.equal(entrega.itensValidos[1].ean, "2000000002002");
+  assert.equal(entrega.itensValidos[1].ean, "020395");
 
   const retirada = prepararItensParaPonte(
     [{ nome: "Dipirona 1g", quantidade: 1, ean: "7899547500356" }],
