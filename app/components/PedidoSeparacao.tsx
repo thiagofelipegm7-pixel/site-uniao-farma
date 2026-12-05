@@ -110,18 +110,8 @@ export default function PedidoSeparacao({
     proxima !== "em_entrega" && proxima !== "entregue" ? proxima !== "aguardando_retirada" || modo === "retirar" : modo === "casa",
   ).filter((proxima) => proxima !== "em_entrega" || modo === "casa");
   const faltaDeItem = itens.some((item) => item.estado === "indisponivel");
-  const temPendente = itens.some((item) => item.estado === "pendente");
   const totalSeparado = itens.filter((item) => item.estado === "separado" || item.estado === "substituido").length;
   const completo = totalSeparado === itens.length;
-
-  function marcarTodosSeparados() {
-    const proximos = itens.map((item) => (item.estado === "pendente" ? { ...item, estado: "separado" as const } : item));
-    setItens(proximos);
-    if (!proximos.some((item) => item.estado === "indisponivel")) {
-      setEtapa("pronto");
-    }
-    setDirty(true);
-  }
 
   function imprimirEtiqueta() {
     const html = gerarHtmlEtiquetaSacola({
@@ -208,28 +198,7 @@ export default function PedidoSeparacao({
   }
 
   return (
-    <section className="pedido-separacao" aria-labelledby={`separacao-${id}`}>
-      <div className="pedido-separacao-topo">
-        <div>
-          <h3 id={`separacao-${id}`}>Separação e entrega · #{codigo}</h3>
-          <p>Confira cada item na prateleira antes de avançar. Uma falta precisa ser resolvida com o cliente.</p>
-        </div>
-        <div className="pedido-separacao-topo-acoes">
-          {/* Sempre presente (desativado quando não há pendência), para todos os cards terem a mesma altura e alinhamento. */}
-          {!somenteLeitura ? (
-            <button
-              type="button"
-              className="pedido-separar-tudo"
-              disabled={salvando || !temPendente}
-              onClick={marcarTodosSeparados}
-            >
-              Marcar todos como separados
-            </button>
-          ) : null}
-          <span className={`pedido-etapa pedido-etapa-${etapa}`}>{ROTULO_ETAPA[etapa]}</span>
-        </div>
-      </div>
-
+    <section className="pedido-separacao" aria-label={`Separação e entrega do pedido ${codigo}`}>
       <div className="pedido-expedicao-barra">
         <button
           type="button"

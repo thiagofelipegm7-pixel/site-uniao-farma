@@ -147,7 +147,7 @@ export default function PainelPedidos({ nivel = 1 }: { /** 1 = h1 (página próp
             </section>
           </div>
 
-          <p className="pvendas-nota">Cada pedido é uma cesta que o cliente fechou no site e abriu no WhatsApp; a venda só conta como faturamento quando a equipe marca &quot;Venda concluída&quot; em Pré-vendas. Nome, telefone e endereço não são guardados, a não ser o nome e o WhatsApp de quem aceitou o lembrete de recompra e o WhatsApp opcional do aviso de retirada (apagado quando a pré-venda é concluída ou cancelada). Os registros ficam 90 dias.</p>
+          <p className="pvendas-nota">Cada pedido é uma cesta que o cliente fechou no site e abriu no WhatsApp; a venda só conta como faturamento quando a equipe marca &quot;Venda concluída&quot; em Pré-vendas. Nome, endereço, celular opcional e forma de pagamento digitados na cesta ficam guardados só até a pré-venda ser concluída ou cancelada, e o nome e o WhatsApp de recompra só existem para quem aceitou o lembrete. Os registros ficam 90 dias.</p>
         </>
       ) : null}
     </div>

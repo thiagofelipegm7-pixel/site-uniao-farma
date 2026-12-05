@@ -9,7 +9,7 @@ import "./pre-vendas.css";
 import "./pedido-editor.css";
 
 export type StatusPreVenda = "nova" | "atendimento" | "concluida" | "cancelada";
-type ItemPreVenda = { nome: string; quantidade: number; precoCentavos: number };
+type ItemPreVenda = { nome: string; quantidade: number; precoCentavos: number; ean?: string; foto?: string; categoria?: string };
 export type PreVendaOperacional = {
   id: string;
   codigo: string;
@@ -17,6 +17,8 @@ export type PreVendaOperacional = {
   modo: "retirar" | "casa";
   itens: ItemPreVenda[];
   totalCentavos: number;
+  /** Taxa de entrega do bairro (centavos), calculada no servidor. Retirada = 0. */
+  taxaEntregaCentavos?: number;
   status: StatusPreVenda;
   criadoEm: string;
   atualizadoEm?: string;
@@ -29,6 +31,8 @@ export type PreVendaOperacional = {
   linkSaiuEntrega?: string | null;
   alertasFarmacia?: AlertasFarmacia;
   temWhatsapp?: boolean;
+  /** O que o cliente digitou na cesta. Some quando o pedido é concluído ou cancelado. */
+  cliente?: { nome: string | null; endereco: string | null; telefone: string | null; pagamento: string | null };
   logistica: {
     etapa: "pendente" | "separando" | "aguardando_cliente" | "pronto" | "em_entrega" | "aguardando_retirada" | "entregue" | "retirado";
     itens: Array<{ estado: "pendente" | "separado" | "indisponivel" | "substituido"; nota: string }>;
@@ -145,7 +149,7 @@ export default function PreVendasPainel({ nivel = 1 }: { /** 1 = h1 (página pr�
         <button className="pvendas-atualizar" type="button" onClick={() => void carregar()} disabled={carregando}>Atualizar</button>
       </header>
 
-      <p className="pvendas-nota">Cada registro significa que o cliente clicou para abrir o WhatsApp. Isso não confirma o envio da mensagem nem a venda. Nome, telefone, endereço e forma de pagamento não são guardados, a não ser nome e celular de quem marcou a caixa de lembrete de recompra (veja Recompra).</p>
+      <p className="pvendas-nota">Cada registro significa que o cliente clicou para abrir o WhatsApp. Isso não confirma o envio da mensagem nem a venda. O nome, o endereço, o celular opcional e a forma de pagamento digitados na cesta ficam guardados só até o pedido ser concluído ou cancelado (no máximo 90 dias). Nome e celular de recompra só existem para quem marcou a caixa de lembrete (veja Recompra).</p>
       {erro ? <p className="pvendas-erro" role="alert">{erro}</p> : null}
       {aviso ? <p className="pvendas-aviso" role="status">{aviso}</p> : null}
 

@@ -27,6 +27,7 @@ import { TEXTO_CONSENTIMENTO_CESTA } from "../cesta-esquecida";
 import { TEXTO_CONSENTIMENTO_AVALIACAO } from "../avaliacao-google";
 import { buscarCestaParaRetomar, enviarCestaEsquecida } from "./salvar-cesta-esquecida";
 import { AJUDA_AVISO_RETIRADA, TEXTO_AVISO_RETIRADA } from "../retirada";
+import { AVISO_DADOS_CLIENTE } from "../cliente-pedido";
 import LinhasConfianca from "../shop/LinhasConfianca";
 import PosCliqueWhats from "./PosCliqueWhats";
 import { faixaAplicavel, proximaFaixa } from "../promocao-quantidade-tipos";
@@ -38,7 +39,8 @@ const BAIRROS = listarBairros(PUBLIC_UNITS);
 
 /**
  * Reserva em 3 passos, igual ao protótipo: 1 Itens, 2 Loja e forma de receber (retirar ou receber em casa),
- * 3 Revisar e enviar pelo WhatsApp. Nome e endereço ficam só na mensagem e nunca no analytics.
+ * 3 Revisar e enviar pelo WhatsApp. Nome, endereço, celular e pagamento vão na mensagem e, ao enviar, para a pré-venda
+ * (cliente-pedido.ts, apagados ao concluir; o aviso fica ao lado do botão). Nunca vão para o analytics.
  */
 export default function ReservaFluxo() {
   const estado = useReserva();
@@ -221,8 +223,10 @@ export default function ReservaFluxo() {
   }, [passo, enviado, querAvisoCesta, celularOk, celularLembrete, nome, estado.itens]);
 
   const avisoOk = normalizarTelefone(celularAviso) !== null;
-  const avisoInvalido = retirar && celularAviso.trim() !== "" && !avisoOk;
+  const avisoInvalido = celularAviso.trim() !== "" && !avisoOk;
+  // Nome e endereço (na entrega) preenchem o formulário; o celular é obrigatório nos dois modos. Sem os dados, o pedido não é enviado.
   const valido = retirar ? nomeOk : nomeOk && rua.trim().length >= 3 && unidadeEntrega !== null;
+  const celularFaltando = tentou && !avisoOk;
 
   function ir(proximo: Passo) {
     if (proximo === 2) registrarEtapa("entrega");
@@ -232,7 +236,7 @@ export default function ReservaFluxo() {
     if (typeof window !== "undefined") window.scrollTo({ top: 0 });
   }
 
-  const mostrarForm = editando || !valido;
+  const mostrarForm = editando || !valido || (!retirar && !avisoOk);
 
   /** Depois de um erro de preenchimento, o foco vai para o primeiro campo inválido (WCAG 3.3.1): o alerta diz o que falta e o cursor já está lá. */
   function focarPrimeiroInvalido() {
@@ -248,7 +252,7 @@ export default function ReservaFluxo() {
   }
 
   function revisar() {
-    if (!valido || avisoInvalido) {
+    if (!valido || !avisoOk) {
       setTentou(true);
       focarPrimeiroInvalido();
       return;
@@ -267,9 +271,18 @@ export default function ReservaFluxo() {
       codigo: codigoPedido,
       unidade: unidade.id,
       modo,
-      itens: estado.itens.filter(itemAtivo).map((item) => ({ nome: nomePedidoItem(item), quantidade: item.qtd, precoCentavos: precoUnitarioReserva(item) })),
+      // O slug deixa o servidor achar o código de barras no catálogo.
+      itens: estado.itens.filter(itemAtivo).map((item) => ({ nome: nomePedidoItem(item), quantidade: item.qtd, precoCentavos: precoUnitarioReserva(item), ...(item.slug ? { slug: item.slug } : {}) })),
       ...(retirar && avisoOk ? { avisoTelefone: celularAviso } : {}),
       ...(exigeReceita(estado.itens) ? { comReceita: true } : {}),
+      // Nome, endereço, celular (opcional) e pagamento: a equipe vê na fila de separação (cliente-pedido.ts).
+      cliente: {
+        nome: nome.trim(),
+        ...(retirar ? {} : { rua: rua.trim(), bairro }),
+        ...(avisoOk ? { telefone: celularAviso } : {}),
+        ...(pagamento ? { pagamento } : {}),
+        ...(trocoCentavos ? { trocoCentavos } : {}),
+      },
       ...(querLembrete && celularOk ? { lembrete: { consentimento: true, nome: nome.trim(), telefone: celularLembrete } } : {}),
       ...(querAvaliacao && celularOk ? { avaliacao: { consentimento: true, nome: nome.trim(), telefone: celularLembrete } } : {}),
     };
@@ -379,6 +392,8 @@ export default function ReservaFluxo() {
   }
   const enviarWhats = (classe: string) => acabaram.length > 0 ? (
     <button type="button" className={classe} disabled><IconWhats size={24} /> Tire o que acabou para enviar</button>
+  ) : !valido || !avisoOk ? (
+    <button type="button" className={classe} disabled><IconWhats size={24} /> Complete nome, endereço e celular</button>
   ) : pagamento && trocoPendente ? (
     <button type="button" className={classe} disabled><IconWhats size={24} /> Informe o troco</button>
   ) : pagamento && lembretePendente ? (
@@ -551,9 +566,25 @@ export default function ReservaFluxo() {
                         <span>Rua e número</span>
                         <input value={rua} onChange={(e) => setRua(e.target.value)} placeholder="Ex.: Rua Inglaterra, 100" autoComplete="street-address" autoCapitalize="words" enterKeyHint="done" aria-invalid={tentou && rua.trim().length < 3} />
                       </label>
+                      <label className="fluxo-campo">
+                        <span>Celular para o entregador falar com você</span>
+                        <input
+                          type="tel"
+                          inputMode="tel"
+                          autoComplete="tel-national"
+                          placeholder="(31) 9 0000-0000"
+                          maxLength={20}
+                          value={celularAviso}
+                          aria-invalid={avisoInvalido || celularFaltando}
+                          aria-describedby="celular-entrega-ajuda"
+                          onChange={(e) => setCelularAviso(e.target.value)}
+                        />
+                        <small id="celular-entrega-ajuda">{avisoInvalido || celularFaltando ? "Informe o número com DDD, por exemplo (31) 9 0000-0000. É obrigatório para enviar o pedido." : "Usamos só para esta entrega, sem propaganda. O número é apagado quando o pedido é concluído (no máximo em 90 dias)."}</small>
+                      </label>
                     </>
                   ) : null}
                   {tentou && !valido ? <p className="fluxo-erro" role="alert">{retirar ? "Informe o nome de quem vai retirar." : "Preencha o nome, escolha o bairro da lista e informe a rua com número."}</p> : null}
+                  {celularFaltando && valido ? <p className="fluxo-erro" role="alert">Falta o celular com DDD para enviar o pedido.</p> : null}
                   <button type="button" className="entrega-btn" onClick={salvar}>{retirar ? "Confirmar nome" : "Confirmar endereço"}</button>
                 </div>
               ) : (
@@ -598,7 +629,7 @@ export default function ReservaFluxo() {
                   ) : null}
                   {retirar ? (
                       <label className="fluxo-campo entrega-aviso-pronto">
-                        <span>{TEXTO_AVISO_RETIRADA} <small>(opcional)</small></span>
+                        <span>{TEXTO_AVISO_RETIRADA}</span>
                         <input
                           type="tel"
                           inputMode="tel"
@@ -606,11 +637,11 @@ export default function ReservaFluxo() {
                           placeholder="(31) 9 0000-0000"
                           maxLength={20}
                           value={celularAviso}
-                          aria-invalid={avisoInvalido}
+                          aria-invalid={avisoInvalido || celularFaltando}
                           aria-describedby="aviso-pronto-ajuda"
                           onChange={(e) => setCelularAviso(e.target.value)}
                         />
-                        <small id="aviso-pronto-ajuda">{avisoInvalido ? "Confira o número: DDD + celular, por exemplo (31) 9 0000-0000. Ou deixe em branco." : AJUDA_AVISO_RETIRADA}</small>
+                        <small id="aviso-pronto-ajuda">{avisoInvalido || celularFaltando ? "Informe o número com DDD, por exemplo (31) 9 0000-0000. É obrigatório para enviar o pedido." : AJUDA_AVISO_RETIRADA}</small>
                       </label>
                   ) : null}
                   <label className={retirar ? "entrega-opcao" : "entrega-opcao is-on"}>
@@ -780,6 +811,7 @@ export default function ReservaFluxo() {
               <div className="fluxo-envio">
                 {/* Fica só no resumo (rola com a página). Na barra fixa do celular ocuparia um terço da tela. */}
                 {enviarWhats("fluxo-botao fluxo-botao-resumo")}
+                <p className="fluxo-aviso-dados">{AVISO_DADOS_CLIENTE}</p>
                 <PosCliqueWhats />
                 <LinhasConfianca variante="ticks" />
               </div>

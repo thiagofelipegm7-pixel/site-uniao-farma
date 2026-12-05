@@ -10,12 +10,19 @@ import type { Banco } from "./nomes-corrigidos";
 import { UNITS, type Unit } from "./site-config";
 
 export const TEXTO_AVISO_RETIRADA = "Seu WhatsApp para avisarmos quando o pedido estiver pronto";
-export const AJUDA_AVISO_RETIRADA = "Opcional. Usamos só para este aviso, sem propaganda. O número é apagado quando você retira o pedido (no máximo em 90 dias).";
+export const AJUDA_AVISO_RETIRADA = "Obrigatório. Usamos só para este aviso, sem propaganda. O número é apagado quando você retira o pedido (no máximo em 90 dias).";
 
 /** Colunas novas da pre_venda. Linhas antigas ficam sem telefone e sem marca de receita. */
 const COLUNAS: ReadonlyArray<readonly [string, string]> = [
   ["aviso_telefone", "TEXT"],
   ["com_receita", "INTEGER NOT NULL DEFAULT 0"],
+  // Dados que o cliente digita na cesta para a equipe separar e entregar. Apagados quando o pedido é concluído ou cancelado.
+  ["cliente_nome", "TEXT"],
+  ["cliente_endereco", "TEXT"],
+  ["cliente_telefone", "TEXT"],
+  ["forma_pagamento", "TEXT"],
+  // Taxa de entrega do bairro, calculada no servidor (pedido de retirada = 0).
+  ["taxa_entrega_centavos", "INTEGER NOT NULL DEFAULT 0"],
 ];
 
 let colunasProntas = false;

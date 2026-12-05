@@ -4,6 +4,7 @@ import { garantirColunasRetirada } from "../../../retirada";
 import { detectarAlertasFarmacia, linkRetiradaPronta, linkSaiuEntrega, normalizarChaveProduto } from "../../../expedicao";
 import { nomeDeExibicao } from "../../../nome-exibicao";
 import { acharPorSlug, carregarCatalogoNacoes, slugify } from "../../../nacoes-unidas/produtos/catalogo";
+import { FOTOS_NACOES, fotoDoProduto } from "../../../nacoes-unidas/produtos/imagens";
 import { carregarRestritos } from "../../../nacoes-unidas/produtos/receita";
 import {
   aplicarEdicao,
@@ -24,7 +25,7 @@ import {
 export const dynamic = "force-dynamic";
 const SEM_CACHE = { "cache-control": "no-store" };
 
-type ItemPreVenda = { nome: string; quantidade: number; precoCentavos: number };
+type ItemPreVenda = { nome: string; quantidade: number; precoCentavos: number; ean?: string; foto?: string; categoria?: string };
 type LinhaPreVenda = {
   id: string;
   codigo: string;
@@ -32,10 +33,15 @@ type LinhaPreVenda = {
   modo: "retirar" | "casa";
   itens_json: string;
   total_centavos: number;
+  taxa_entrega_centavos?: number | null;
   status: "nova" | "atendimento" | "concluida" | "cancelada";
   criado_em: string;
   atualizado_em: string;
   aviso_telefone: string | null;
+  cliente_nome: string | null;
+  cliente_endereco: string | null;
+  cliente_telefone: string | null;
+  forma_pagamento: string | null;
   editado_em: string | null;
   editado_por: string | null;
   edicoes_json: string | null;
@@ -53,6 +59,33 @@ type Banco = {
 };
 
 let chavesReceitaCache: Set<string> | null = null;
+let eansComFotoCache: Set<string> | null = null;
+let categoriasPorNomeCache: Map<string, string> | null = null;
+function eansComFotoMemo(): Set<string> {
+  if (!eansComFotoCache) eansComFotoCache = new Set(Object.values(FOTOS_NACOES));
+  return eansComFotoCache;
+}
+function categoriasPorNomeMemo(): Map<string, string> {
+  if (categoriasPorNomeCache) return categoriasPorNomeCache;
+  const mapa = new Map<string, string>();
+  for (const item of carregarCatalogoNacoes().itens) {
+    mapa.set(normalizarChaveProduto(item.nome), item.categoria);
+    mapa.set(normalizarChaveProduto(nomeDeExibicao(item.nome)), item.categoria);
+  }
+  const restritos = carregarRestritos();
+  for (const item of [...restritos.receita, ...restritos.controlados]) {
+    mapa.set(normalizarChaveProduto(item.nome), "Medicamentos");
+    mapa.set(normalizarChaveProduto(nomeDeExibicao(item.nome)), "Medicamentos");
+  }
+  categoriasPorNomeCache = mapa;
+  return mapa;
+}
+function fotoDoItemPedido(item: { nome: string; ean?: string }): string | undefined {
+  const porNome = fotoDoProduto(item.nome);
+  if (porNome) return porNome;
+  const ean = typeof item.ean === "string" ? item.ean.trim() : "";
+  return ean && eansComFotoMemo().has(ean) ? `/produtos/${ean}.webp` : undefined;
+}
 function chavesReceitaMemo(): Set<string> {
   if (chavesReceitaCache) return chavesReceitaCache;
   const restritos = carregarRestritos();
@@ -81,7 +114,7 @@ export async function GET() {
   await db.prepare("DELETE FROM pre_venda WHERE criado_em < ?").bind(limite).run();
   await db.exec("CREATE TABLE IF NOT EXISTS pedido_logistica (pre_venda_id TEXT PRIMARY KEY, etapa TEXT NOT NULL DEFAULT 'pendente', itens_json TEXT NOT NULL DEFAULT '[]', responsavel TEXT, atualizado_em TEXT NOT NULL, historico_json TEXT NOT NULL DEFAULT '[]')");
   await db.prepare("DELETE FROM pedido_logistica WHERE pre_venda_id NOT IN (SELECT id FROM pre_venda)").bind().run();
-  const { results } = await db.prepare("SELECT id, codigo, unidade, modo, itens_json, total_centavos, status, criado_em, atualizado_em, aviso_telefone, editado_em, editado_por, edicoes_json FROM pre_venda WHERE criado_em >= ? ORDER BY criado_em DESC LIMIT 500")
+  const { results } = await db.prepare("SELECT id, codigo, unidade, modo, itens_json, total_centavos, status, criado_em, atualizado_em, aviso_telefone, cliente_nome, cliente_endereco, cliente_telefone, forma_pagamento, editado_em, editado_por, edicoes_json, taxa_entrega_centavos FROM pre_venda WHERE criado_em >= ? ORDER BY criado_em DESC LIMIT 500")
     .bind(limite).all<LinhaPreVenda>();
   const logisticaPorId = new Map<string, LinhaLogistica>();
   if (results.length) {
@@ -97,9 +130,19 @@ export async function GET() {
     try {
       const parsed: unknown = JSON.parse(linha.itens_json);
       if (!Array.isArray(parsed) || parsed.length > 40) return [];
-      produtos = parsed.filter((item): item is ItemPreVenda => Boolean(
-        item && typeof item.nome === "string" && Number.isInteger(item.quantidade) && Number.isInteger(item.precoCentavos),
-      ));
+      produtos = parsed
+        .filter((item): item is ItemPreVenda => Boolean(
+          item && typeof item.nome === "string" && Number.isInteger(item.quantidade) && Number.isInteger(item.precoCentavos),
+        ))
+        .map((item) => {
+          const foto = fotoDoItemPedido(item);
+          const categoria = categoriasPorNomeMemo().get(normalizarChaveProduto(item.nome));
+          return {
+            ...item,
+            ...(foto ? { foto } : {}),
+            ...(categoria ? { categoria } : {}),
+          };
+        });
     } catch {
       return [];
     }
@@ -145,6 +188,7 @@ export async function GET() {
       modo: linha.modo,
       itens: produtos,
       totalCentavos,
+      taxaEntregaCentavos: Number(linha.taxa_entrega_centavos) || 0,
       status,
       criadoEm: linha.criado_em,
       atualizadoEm: linha.atualizado_em,
@@ -157,6 +201,12 @@ export async function GET() {
       linkSaiuEntrega: linkSaida,
       alertasFarmacia,
       temWhatsapp: Boolean(linha.aviso_telefone),
+      cliente: {
+        nome: linha.cliente_nome || null,
+        endereco: linha.cliente_endereco || null,
+        telefone: linha.cliente_telefone || linha.aviso_telefone || null,
+        pagamento: linha.forma_pagamento || null,
+      },
       logistica: {
         etapa: ["pendente", "separando", "aguardando_cliente", "pronto", "em_entrega", "aguardando_retirada", "entregue", "retirado"].includes(logistica?.etapa ?? "") ? logistica!.etapa : "pendente",
         itens: estadosLogistica,
@@ -253,9 +303,10 @@ export async function PATCH(request: Request) {
   if (!db) return Response.json({ ok: false, erro: "sem_banco" }, { status: 503, headers: SEM_CACHE });
   await prepararTabela(db);
   await garantirColunasRetirada(db as unknown as BancoCompleto);
-  // Concluída ou cancelada: o WhatsApp do aviso de retirada não serve mais e é apagado.
-  const encerrada = status === "concluida" || status === "cancelada";
-  const resultado = await db.prepare(`UPDATE pre_venda SET status = ?, atualizado_em = ?${encerrada ? ", aviso_telefone = NULL" : ""} WHERE id = ?`)
+  // Concluída: o WhatsApp do aviso e os dados do cliente (nome, endereço, celular, pagamento) não servem mais e são apagados.
+  // Cancelada: os dados ficam na aba Cancelados (apagados em até 90 dias, pela rotina de limpeza).
+  const encerrada = status === "concluida";
+  const resultado = await db.prepare(`UPDATE pre_venda SET status = ?, atualizado_em = ?${encerrada ? ", aviso_telefone = NULL, cliente_nome = NULL, cliente_endereco = NULL, cliente_telefone = NULL, forma_pagamento = NULL" : ""} WHERE id = ?`)
     .bind(status, new Date().toISOString(), id).run();
   if (!resultado.meta?.changes) return Response.json({ ok: false, erro: "nao_encontrada" }, { status: 404, headers: SEM_CACHE });
   return Response.json({ ok: true }, { headers: SEM_CACHE });
