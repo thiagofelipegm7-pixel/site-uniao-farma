@@ -1,11 +1,11 @@
-import { banco } from "../../../estoque-fonte";
+import { banco, lerExportBruto } from "../../../estoque-fonte";
 import { idPedidoVinculado } from "../../../pedido-vinculado";
 import type { Banco as BancoCompleto } from "../../../nomes-corrigidos";
 import { garantirColunasRetirada } from "../../../retirada";
 import { detectarAlertasFarmacia, linkRetiradaPronta, linkSaiuEntrega, normalizarChaveProduto } from "../../../expedicao";
 import { nomeDeExibicao } from "../../../nome-exibicao";
 import { acharPorSlug, carregarCatalogoNacoes, slugify } from "../../../nacoes-unidas/produtos/catalogo";
-import { FOTOS_NACOES, fotoDoProduto } from "../../../nacoes-unidas/produtos/imagens";
+import { eanDaFoto, FOTOS_NACOES, fotoDoProduto } from "../../../nacoes-unidas/produtos/imagens";
 import { carregarRestritos } from "../../../nacoes-unidas/produtos/receita";
 import {
   aplicarEdicao,
@@ -62,6 +62,27 @@ type Banco = {
 let chavesReceitaCache: Set<string> | null = null;
 let eansComFotoCache: Set<string> | null = null;
 let categoriasPorNomeCache: Map<string, string> | null = null;
+let eansDmasterCache: { em: number; mapa: Map<string, string> } | null = null;
+const TTL_EANS_DMASTER_MS = 5 * 60_000;
+
+async function eansDmasterMemo(): Promise<Map<string, string>> {
+  if (eansDmasterCache && Date.now() - eansDmasterCache.em < TTL_EANS_DMASTER_MS) {
+    return eansDmasterCache.mapa;
+  }
+  const mapa = new Map<string, string>();
+  const bruto = await lerExportBruto().catch(() => null);
+  if (bruto?.itens?.length) {
+    for (const it of bruto.itens) {
+      const cod = String(it.CodigoDeBarras ?? "").replace(/\D/g, "");
+      const prod = typeof it.Produto === "string" ? it.Produto.trim() : "";
+      if (!prod || !/^\d{8,14}$/.test(cod)) continue;
+      mapa.set(normalizarChaveProduto(prod), cod);
+      mapa.set(normalizarChaveProduto(nomeDeExibicao(prod)), cod);
+    }
+    eansDmasterCache = { em: Date.now(), mapa };
+  }
+  return mapa;
+}
 function eansComFotoMemo(): Set<string> {
   if (!eansComFotoCache) eansComFotoCache = new Set(Object.values(FOTOS_NACOES));
   return eansComFotoCache;
@@ -131,7 +152,10 @@ export async function GET(request: Request) {
     for (const linha of logistica.results) logisticaPorId.set(linha.pre_venda_id, linha);
   }
   const abertas = results.filter((l) => l.status === "nova" || l.status === "atendimento").map((l) => l.id);
-  const entregas = await lerEntregasLigadas(db as unknown as BancoCompleto, abertas);
+  const [entregas, eansDmaster] = await Promise.all([
+    lerEntregasLigadas(db as unknown as BancoCompleto, abertas),
+    eansDmasterMemo(),
+  ]);
   const itens = results.flatMap((linha) => {
     let produtos: ItemPreVenda[];
     try {
@@ -142,10 +166,14 @@ export async function GET(request: Request) {
           item && typeof item.nome === "string" && Number.isInteger(item.quantidade) && Number.isInteger(item.precoCentavos),
         ))
         .map((item) => {
-          const foto = fotoDoItemPedido(item);
-          const categoria = categoriasPorNomeMemo().get(normalizarChaveProduto(item.nome));
+          const eanAtual = typeof item.ean === "string" && /^\d{8,14}$/.test(item.ean.trim()) ? item.ean.trim() : undefined;
+          const chaveNome = normalizarChaveProduto(item.nome);
+          const ean = eanAtual ?? eansDmaster.get(chaveNome) ?? eanDaFoto(item.nome) ?? undefined;
+          const foto = fotoDoItemPedido({ nome: item.nome, ean });
+          const categoria = categoriasPorNomeMemo().get(chaveNome);
           return {
             ...item,
+            ...(ean ? { ean } : {}),
             ...(foto ? { foto } : {}),
             ...(categoria ? { categoria } : {}),
           };
