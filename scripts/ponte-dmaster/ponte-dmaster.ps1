@@ -1,8 +1,8 @@
 ﻿#Requires -Version 5.1
 <#
-  Ponte DMaster PDV — União Farma Sabará
+  Ponte DMaster PDV — União Farma Sabará (v1.1)
   Servidor local (127.0.0.1:47821) que recebe os itens do painel /interno/separacao
-  e digita os códigos de barras na janela do DMaster PDV com travas de segurança.
+  e digita os códigos de barras na janela do DMaster PDV simulando um leitor USB real.
 #>
 
 [CmdletBinding()]
@@ -11,16 +11,17 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-Add-Type -AssemblyName System.Windows.Forms
 
 Add-Type @"
 using System;
 using System.Runtime.InteropServices;
-using System.Text;
 
 public static class PonteWin32 {
   [DllImport("user32.dll")]
   public static extern IntPtr GetForegroundWindow();
+
+  [DllImport("user32.dll")]
+  public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
 
   [DllImport("user32.dll")]
   [return: MarshalAs(UnmanagedType.Bool)]
@@ -37,13 +38,40 @@ public static class PonteWin32 {
   [DllImport("user32.dll")]
   public static extern short GetAsyncKeyState(int vKey);
 
+  [DllImport("user32.dll")]
+  public static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
+
   public const int SW_RESTORE = 9;
   public const int VK_ESCAPE = 0x1B;
+  public const byte VK_RETURN = 0x0D;
+  public const byte VK_MULTIPLY = 0x6A;
+  public const byte VK_X = 0x58;
+  public const uint KEYEVENTF_KEYUP = 0x0002;
+
+  public static uint PidEmFoco() {
+    IntPtr fg = GetForegroundWindow();
+    if (fg == IntPtr.Zero) return 0;
+    uint pid = 0;
+    GetWindowThreadProcessId(fg, out pid);
+    return pid;
+  }
+
+  public static void EnviarTecla(byte vk, int pausaMs) {
+    keybd_event(vk, 0, 0, UIntPtr.Zero);
+    if (pausaMs > 0) System.Threading.Thread.Sleep(pausaMs);
+    keybd_event(vk, 0, KEYEVENTF_KEYUP, UIntPtr.Zero);
+  }
 }
 "@
 
 $PastaBase = Split-Path -Parent $MyInvocation.MyCommand.Path
 $ArquivoConfig = Join-Path $PastaBase "config.json"
+
+function Eh-Administrador {
+  $id = [Security.Principal.WindowsIdentity]::GetCurrent()
+  $principal = New-Object Security.Principal.WindowsPrincipal($id)
+  return $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+}
 
 function Novo-TokenLocal {
   $bytes = New-Object byte[] 12
@@ -56,8 +84,9 @@ function Carregar-Config {
     token = Novo-TokenLocal
     filtroJanela = "DMaster"
     modoQuantidade = "repetir"
-    atrasoEntreItensMs = 280
-    atrasoFocoMs = 380
+    atrasoEntreItensMs = 320
+    atrasoEntreTeclasMs = 15
+    atrasoFocoMs = 420
   }
   if (Test-Path -LiteralPath $ArquivoConfig) {
     try {
@@ -65,10 +94,11 @@ function Carregar-Config {
       if ($lido.token) { $padrao.token = [string]$lido.token }
       if ($null -ne $lido.filtroJanela -and ([string]$lido.filtroJanela).Trim()) { $padrao.filtroJanela = ([string]$lido.filtroJanela).Trim() }
       if ($lido.modoQuantidade -in @("repetir", "multiplicador_x", "multiplicador_asterisco")) { $padrao.modoQuantidade = [string]$lido.modoQuantidade }
-      if ($lido.atrasoEntreItensMs -as [int]) { $padrao.atrasoEntreItensMs = [Math]::Max(100, [Math]::Min(2000, [int]$lido.atrasoEntreItensMs)) }
+      if ($lido.atrasoEntreItensMs -as [int]) { $padrao.atrasoEntreItensMs = [Math]::Max(120, [Math]::Min(2000, [int]$lido.atrasoEntreItensMs)) }
+      if ($lido.atrasoEntreTeclasMs -as [int]) { $padrao.atrasoEntreTeclasMs = [Math]::Max(5, [Math]::Min(100, [int]$lido.atrasoEntreTeclasMs)) }
       if ($lido.atrasoFocoMs -as [int]) { $padrao.atrasoFocoMs = [Math]::Max(150, [Math]::Min(2000, [int]$lido.atrasoFocoMs)) }
     } catch {
-      Write-Warning "Não foi possível ler config.json; recriando configuração padrão."
+      Write-Warning "Nao foi possivel ler config.json; recriando configuracao padrao."
     }
   }
   ($padrao | ConvertTo-Json -Depth 4) | Set-Content -LiteralPath $ArquivoConfig -Encoding UTF8
@@ -120,6 +150,20 @@ function Esc-Pressionado {
   return (([PonteWin32]::GetAsyncKeyState([PonteWin32]::VK_ESCAPE) -band 0x8000) -ne 0)
 }
 
+function Digitar-SequenciaHardware([string]$texto, [int]$atrasoTeclaMs) {
+  foreach ($ch in $texto.ToCharArray()) {
+    if ($ch -ge '0' -and $ch -le '9') {
+      [PonteWin32]::EnviarTecla([byte][int]$ch, 5)
+    } elseif ($ch -eq 'x' -or $ch -eq 'X') {
+      [PonteWin32]::EnviarTecla([PonteWin32]::VK_X, 5)
+    } elseif ($ch -eq '*') {
+      [PonteWin32]::EnviarTecla([PonteWin32]::VK_MULTIPLY, 5)
+    }
+    Start-Sleep -Milliseconds $atrasoTeclaMs
+  }
+  [PonteWin32]::EnviarTecla([PonteWin32]::VK_RETURN, 10)
+}
+
 function Enviar-RespostaJson($res, [int]$status, $objeto, [string]$origem) {
   $res.StatusCode = $status
   $res.ContentType = "application/json; charset=utf-8"
@@ -138,6 +182,7 @@ function Enviar-RespostaJson($res, [int]$status, $objeto, [string]$origem) {
 
 $Config = Carregar-Config
 $Ocupado = $false
+$Admin = Eh-Administrador
 $Prefixo = "http://127.0.0.1:$Porta/"
 
 $Listener = New-Object System.Net.HttpListener
@@ -146,18 +191,17 @@ $Listener.Start()
 
 Clear-Host
 Write-Host "============================================================" -ForegroundColor Cyan
-Write-Host "  PONTE DMASTER PDV - UNIAO FARMA SABARA (ATIVA)" -ForegroundColor Cyan
+Write-Host "  PONTE DMASTER PDV - UNIAO FARMA SABARA (v1.1 ATIVA)" -ForegroundColor Cyan
 Write-Host "============================================================" -ForegroundColor Cyan
 Write-Host ""
 Write-Host "  Endereco local : $Prefixo" -ForegroundColor Green
 Write-Host "  Chave da ponte : $($Config.token)" -ForegroundColor Yellow
 Write-Host "  Janela alvo    : $($Config.filtroJanela)" -ForegroundColor White
 Write-Host "  Modo qtd       : $($Config.modoQuantidade)" -ForegroundColor White
+Write-Host "  Administrador  : $(if ($Admin) { 'SIM' } else { 'NAO (se o DMaster nao receber teclas, abra como Admin)' })" -ForegroundColor $(if ($Admin) { "Green" } else { "Yellow" })
 Write-Host ""
-Write-Host "  1. No navegador, abra /interno/separacao -> Ajustes." -ForegroundColor Gray
-Write-Host "  2. Cole a Chave da ponte acima e clique em Testar conexao." -ForegroundColor Gray
-Write-Host "  3. Mantenha esta janela minimizada enquanto usar o balcao." -ForegroundColor Gray
-Write-Host "  4. Durante um lancamento, aperte ESC a qualquer momento para parar." -ForegroundColor Gray
+Write-Host "  Mantenha esta janela minimizada enquanto usar o balcao." -ForegroundColor Gray
+Write-Host "  Aperte ESC durante um lancamento para interromper na hora." -ForegroundColor Gray
 Write-Host "============================================================" -ForegroundColor Cyan
 Write-Host ""
 
@@ -171,7 +215,6 @@ try {
     $caminho = $req.Url.AbsolutePath
 
     try {
-      # CORS + Private Network Access preflight
       if ($metodo -eq "OPTIONS") {
         if (Origem-Permitida $origem) {
           $res.Headers["Access-Control-Allow-Origin"] = $origem
@@ -194,14 +237,14 @@ try {
         continue
       }
 
-      # GET /status (nao exige token para o painel saber que a ponte esta rodando)
       if ($metodo -eq "GET" -and $caminho -eq "/status") {
         $janela = Encontrar-JanelaDMaster $Config.filtroJanela
         $tokenInformado = $req.Headers["X-Ponte-Token"]
         $autenticado = ($tokenInformado -eq $Config.token)
         Enviar-RespostaJson $res 200 @{
           ok = $true
-          versao = "1.0.0"
+          versao = "1.1.0"
+          administrador = $Admin
           autenticado = $autenticado
           ocupado = $Ocupado
           filtroJanela = $Config.filtroJanela
@@ -214,7 +257,6 @@ try {
         continue
       }
 
-      # Daqui para baixo, exige token valido
       if ($req.Headers["X-Ponte-Token"] -ne $Config.token) {
         Enviar-RespostaJson $res 401 @{ ok = $false; erro = "chave_invalida" } $origem
         continue
@@ -238,11 +280,11 @@ try {
           $Config.modoQuantidade = [string]$dados.modoQuantidade
         }
         if ($dados.atrasoEntreItensMs -as [int]) {
-          $Config.atrasoEntreItensMs = [Math]::Max(100, [Math]::Min(2000, [int]$dados.atrasoEntreItensMs))
+          $Config.atrasoEntreItensMs = [Math]::Max(120, [Math]::Min(2000, [int]$dados.atrasoEntreItensMs))
         }
         Salvar-Config $Config
         $janela = Encontrar-JanelaDMaster $Config.filtroJanela
-        Write-Host "[$(Get-Date -Format 'HH:mm:ss')] Config atualizada: janela='$($Config.filtroJanela)' modo='$($Config.modoQuantidade)' atraso=$($Config.atrasoEntreItensMs)ms" -ForegroundColor DarkCyan
+        Write-Host "[$(Get-Date -Format 'HH:mm:ss')] Config atualizada: janela='$($Config.filtroJanela)' modo='$($Config.modoQuantidade)'" -ForegroundColor DarkCyan
         Enviar-RespostaJson $res 200 @{
           ok = $true
           filtroJanela = $Config.filtroJanela
@@ -285,13 +327,16 @@ try {
         $Ocupado = $true
         try {
           $hwnd = [IntPtr]::new([long]$janela.handle)
+          $pidAlvo = [uint32]$janela.pid
           if ([PonteWin32]::IsIconic($hwnd)) {
             [void][PonteWin32]::ShowWindow($hwnd, [PonteWin32]::SW_RESTORE)
           }
           [void][PonteWin32]::SetForegroundWindow($hwnd)
           Start-Sleep -Milliseconds $Config.atrasoFocoMs
 
-          if ([PonteWin32]::GetForegroundWindow() -ne $hwnd) {
+          $pidFoco = [PonteWin32]::PidEmFoco()
+          if ($pidFoco -ne $pidAlvo) {
+            Write-Host "[$(Get-Date -Format 'HH:mm:ss')] Nao conseguiu focar PID $pidAlvo ('$($janela.titulo)'). Foco atual: PID $pidFoco. Admin=$Admin" -ForegroundColor Yellow
             Enviar-RespostaJson $res 409 @{
               ok = $false
               erro = "nao_focou_janela"
@@ -300,7 +345,7 @@ try {
             continue
           }
 
-          Write-Host "[$(Get-Date -Format 'HH:mm:ss')] Lancando pedido #$codigoPedido em '$($janela.titulo)' ($($itensEntrada.Count) item(ns))..." -ForegroundColor Green
+          Write-Host "[$(Get-Date -Format 'HH:mm:ss')] Lancando pedido #$codigoPedido em '$($janela.titulo)' (PID $pidAlvo, $($itensEntrada.Count) item(ns))..." -ForegroundColor Green
 
           $lancados = 0
           $unidadesLancadas = 0
@@ -314,21 +359,21 @@ try {
             if ($Config.modoQuantidade -eq "repetir" -or $qtd -eq 1) {
               for ($n = 1; $n -le $qtd; $n++) {
                 if (Esc-Pressionado) { $interrompido = "cancelado_esc"; break }
-                if ([PonteWin32]::GetForegroundWindow() -ne $hwnd) { $interrompido = "foco_perdido"; break }
-                [System.Windows.Forms.SendKeys]::SendWait("$ean{ENTER}")
+                if ([PonteWin32]::PidEmFoco() -ne $pidAlvo) { $interrompido = "foco_perdido"; break }
+                Digitar-SequenciaHardware $ean $Config.atrasoEntreTeclasMs
                 $unidadesLancadas++
                 Start-Sleep -Milliseconds $Config.atrasoEntreItensMs
               }
             } elseif ($Config.modoQuantidade -eq "multiplicador_x") {
               if (Esc-Pressionado) { $interrompido = "cancelado_esc"; break }
-              if ([PonteWin32]::GetForegroundWindow() -ne $hwnd) { $interrompido = "foco_perdido"; break }
-              [System.Windows.Forms.SendKeys]::SendWait("${qtd}x${ean}{ENTER}")
+              if ([PonteWin32]::PidEmFoco() -ne $pidAlvo) { $interrompido = "foco_perdido"; break }
+              Digitar-SequenciaHardware "${qtd}x${ean}" $Config.atrasoEntreTeclasMs
               $unidadesLancadas += $qtd
               Start-Sleep -Milliseconds $Config.atrasoEntreItensMs
             } else {
               if (Esc-Pressionado) { $interrompido = "cancelado_esc"; break }
-              if ([PonteWin32]::GetForegroundWindow() -ne $hwnd) { $interrompido = "foco_perdido"; break }
-              [System.Windows.Forms.SendKeys]::SendWait("${qtd}*${ean}{ENTER}")
+              if ([PonteWin32]::PidEmFoco() -ne $pidAlvo) { $interrompido = "foco_perdido"; break }
+              Digitar-SequenciaHardware "${qtd}*${ean}" $Config.atrasoEntreTeclasMs
               $unidadesLancadas += $qtd
               Start-Sleep -Milliseconds $Config.atrasoEntreItensMs
             }
