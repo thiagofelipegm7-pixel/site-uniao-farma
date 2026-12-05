@@ -64,6 +64,20 @@ export function normalizarChaveProduto(nome: string): string {
     .toLowerCase();
 }
 
+/** Compara dois códigos de barras (somente dígitos), tolerando zero à esquerda (ex.: EAN-13 vs GTIN-14). */
+export function codigosBarrasIguais(a: string | null | undefined, b: string | null | undefined): boolean {
+  const limpoA = (a ?? "").replace(/\D/g, "");
+  const limpoB = (b ?? "").replace(/\D/g, "");
+  if (!limpoA || !limpoB) return false;
+  if (limpoA === limpoB) return true;
+  if (limpoA.length >= 8 && limpoB.length >= 8) {
+    const semZeroA = limpoA.replace(/^0+/, "");
+    const semZeroB = limpoB.replace(/^0+/, "");
+    return Boolean(semZeroA) && semZeroA === semZeroB;
+  }
+  return false;
+}
+
 /** Verifica se o nome do item indica produto termolábil / cadeia fria. */
 export function ehTermolabil(nome: string): boolean {
   return TERMOS_TERMOLABEIS.test(normalizarChaveProduto(nome));

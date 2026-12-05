@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import {
   agruparItensPrateleira,
   classificarSla,
+  codigosBarrasIguais,
   escaparHtml,
   filtrarFilaExpedicao,
   gerarHtmlEtiquetaSacola,
@@ -31,26 +32,31 @@ const ETAPAS_PRONTAS = new Set(["pronto", "em_entrega", "aguardando_retirada"]);
 type AbaFila = "a_separar" | "aguardando_cliente" | "prontos" | "concluidos" | "cancelados";
 type FiltroRapido = "todos" | "casa" | "retirar" | "atrasados";
 
+let audioCtxCompartilhado: AudioContext | null = null;
+
 function tocarAlertaSonoro(tipo: "novo" | "ok" | "erro") {
   try {
     const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!AudioCtx) return;
-    const ctx = new AudioCtx();
+    if (!audioCtxCompartilhado || audioCtxCompartilhado.state === "closed") {
+      audioCtxCompartilhado = new AudioCtx();
+    }
+    const ctx = audioCtxCompartilhado;
+    if (ctx.state === "suspended") void ctx.resume().catch(() => {});
     const agora = ctx.currentTime;
     const notas = tipo === "novo" ? [660, 880] : tipo === "ok" ? [880] : [260];
     notas.forEach((freq, i) => {
       const osc = ctx.createOscillator();
       const ganho = ctx.createGain();
       osc.type = "sine";
-      osc.frequency.setValueAtTime(freq, agora + i * 0.12);
-      ganho.gain.setValueAtTime(0.08, agora + i * 0.12);
-      ganho.gain.exponentialRampToValueAtTime(0.001, agora + i * 0.12 + 0.11);
+      osc.frequency.setValueAtTime(freq, agora + i * 0.1);
+      ganho.gain.setValueAtTime(0.08, agora + i * 0.1);
+      ganho.gain.exponentialRampToValueAtTime(0.001, agora + i * 0.1 + 0.09);
       osc.connect(ganho);
       ganho.connect(ctx.destination);
-      osc.start(agora + i * 0.12);
-      osc.stop(agora + i * 0.12 + 0.12);
+      osc.start(agora + i * 0.1);
+      osc.stop(agora + i * 0.1 + 0.1);
     });
-    window.setTimeout(() => void ctx.close().catch(() => {}), 500);
   } catch { /* áudio indisponível */ }
 }
 
@@ -113,7 +119,6 @@ export default function PainelSeparacaoFila({ pedidoId, linkInvalido }: {
   const [responsavel, setResponsavel] = useState("Equipe");
   const [somAtivo, setSomAtivo] = useState(true);
   const [agoraMs, setAgoraMs] = useState(() => Date.now());
-  const [scannerValor, setScannerValor] = useState("");
   const [scannerStatus, setScannerStatus] = useState<{ ok: boolean; texto: string } | null>(null);
   const [bipados, setBipados] = useState<Record<string, number>>({});
 
@@ -121,6 +126,17 @@ export default function PainelSeparacaoFila({ pedidoId, linkInvalido }: {
   const buscaRef = useRef<HTMLInputElement>(null);
   const scannerRef = useRef<HTMLInputElement>(null);
   const tituloOriginalRef = useRef<string | null>(null);
+  const pedidosRef = useRef<PreVendaOperacional[]>([]);
+  const bipadosRef = useRef<Record<string, number>>({});
+  const versaoLogisticaRef = useRef<Map<string, string | null>>(new Map());
+  const filaSalvarRef = useRef<Map<string, Promise<string | null>>>(new Map());
+  const emSalvamentoRef = useRef<Map<string, number>>(new Map());
+  const scannerBurstRef = useRef<{ ultimaTeclaMs: number; teclasRapidas: number; timer: number | null }>({
+    ultimaTeclaMs: 0,
+    teclasRapidas: 0,
+    timer: null,
+  });
+  const globalScanRef = useRef<{ buffer: string; ultimaTeclaMs: number }>({ buffer: "", ultimaTeclaMs: 0 });
 
   useEffect(() => {
     try {
@@ -163,7 +179,18 @@ export default function PainelSeparacaoFila({ pedidoId, linkInvalido }: {
         if (temNovo) tocarAlertaSonoro("novo");
       }
       idsConhecidosRef.current = idsAtuais;
-      setPedidos(listaNova);
+      setPedidos((atual) => {
+        const mesclada = listaNova.map((remoto) => {
+          if ((emSalvamentoRef.current.get(remoto.id) ?? 0) > 0) {
+            const local = atual.find((p) => p.id === remoto.id);
+            if (local) return { ...remoto, logistica: local.logistica };
+          }
+          versaoLogisticaRef.current.set(remoto.id, remoto.logistica.atualizadoEm);
+          return remoto;
+        });
+        pedidosRef.current = mesclada;
+        return mesclada;
+      });
       setErro("");
     } catch {
       setErro("Não foi possível carregar a fila de separação. Confira a conexão e tente atualizar.");
@@ -270,68 +297,119 @@ export default function PainelSeparacaoFila({ pedidoId, linkInvalido }: {
 
   const pedidoFoco = useMemo(() => lista.find((p) => p.id === selecionadoId) ?? lista[0] ?? null, [lista, selecionadoId]);
 
-  const salvarLogistica = useCallback(async (
+  useEffect(() => {
+    if (scannerRef.current) scannerRef.current.value = "";
+    const burst = scannerBurstRef.current;
+    if (burst.timer !== null) {
+      window.clearTimeout(burst.timer);
+      burst.timer = null;
+    }
+    burst.teclasRapidas = 0;
+    globalScanRef.current.buffer = "";
+  }, [pedidoFoco?.id, aba]);
+
+  const salvarLogistica = useCallback((
     pedido: PreVendaOperacional,
     novosItens: PreVendaOperacional["logistica"]["itens"],
     novaEtapa: PreVendaOperacional["logistica"]["etapa"],
     atualizadoEmOverride?: string | null,
   ): Promise<string | null> => {
     const autor = responsavel.trim().length >= 2 ? responsavel.trim().slice(0, 40) : "Equipe";
-    setSalvandoId(pedido.id);
+    const pedidoId = pedido.id;
+    const codigoPedido = pedido.codigo;
+    const pedidoEditadoEm = pedido.editadoEm ?? null;
+    const fallbackAtualizadoEm = pedido.logistica.atualizadoEm;
+
     setErroOperacao("");
-    setPedidos((atual) => atual.map((p) => p.id === pedido.id ? {
-      ...p,
-      logistica: { ...p.logistica, etapa: novaEtapa, itens: novosItens, responsavel: autor },
-    } : p));
-    try {
-      const resposta = await fetch("/api/interno/logistica", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          id: pedido.id,
-          pedidoEditadoEm: pedido.editadoEm ?? null,
-          etapa: novaEtapa,
-          itens: novosItens,
-          responsavel: autor,
-          atualizadoEm: atualizadoEmOverride !== undefined ? atualizadoEmOverride : pedido.logistica.atualizadoEm,
-        }),
-      });
-      const dados = await resposta.json().catch(() => null) as {
-        ok?: boolean;
-        erro?: string;
-        atualizadoEm?: string;
-        etapa?: PreVendaOperacional["logistica"]["etapa"];
-        itens?: PreVendaOperacional["logistica"]["itens"];
-        responsavel?: string;
-        historico?: PreVendaOperacional["logistica"]["historico"];
-      } | null;
-      if (!resposta.ok || !dados?.ok) {
-        if (dados?.erro === "pedido_alterado" || dados?.erro === "itens_alterados") {
-          setErroOperacao("Outra pessoa atualizou este pedido. A fila foi recarregada.");
-          await carregar();
-          return null;
-        }
-        throw new Error(dados?.erro ?? "falhou");
-      }
-      const novoAtualizado = dados.atualizadoEm ?? pedido.logistica.atualizadoEm ?? new Date().toISOString();
-      setPedidos((atual) => atual.map((p) => p.id === pedido.id ? {
+    emSalvamentoRef.current.set(pedidoId, (emSalvamentoRef.current.get(pedidoId) ?? 0) + 1);
+    setSalvandoId(pedidoId);
+
+    const atualizarLista = (listaAtual: PreVendaOperacional[]) =>
+      listaAtual.map((p) => p.id === pedidoId ? {
         ...p,
-        logistica: {
-          etapa: dados.etapa ?? novaEtapa,
-          itens: dados.itens ?? novosItens,
-          responsavel: dados.responsavel ?? autor,
-          atualizadoEm: novoAtualizado,
-          historico: dados.historico ?? p.logistica.historico,
-        },
-      } : p));
-      return novoAtualizado;
-    } catch {
-      setErroOperacao(`Não foi possível salvar a separação do pedido #${pedido.codigo}.`);
-      await carregar();
-      return null;
-    } finally {
-      setSalvandoId(null);
-    }
+        logistica: { ...p.logistica, etapa: novaEtapa, itens: novosItens, responsavel: autor },
+      } : p);
+    pedidosRef.current = atualizarLista(pedidosRef.current);
+    setPedidos((atual) => {
+      const proxima = atualizarLista(atual);
+      pedidosRef.current = proxima;
+      return proxima;
+    });
+
+    const anterior = filaSalvarRef.current.get(pedidoId) ?? Promise.resolve(null);
+    const tarefa = anterior.catch(() => null).then(async (): Promise<string | null> => {
+      try {
+        const versaoAtual = atualizadoEmOverride !== undefined
+          ? atualizadoEmOverride
+          : (versaoLogisticaRef.current.has(pedidoId) ? versaoLogisticaRef.current.get(pedidoId) ?? null : fallbackAtualizadoEm);
+        const resposta = await fetch("/api/interno/logistica", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            id: pedidoId,
+            pedidoEditadoEm,
+            etapa: novaEtapa,
+            itens: novosItens,
+            responsavel: autor,
+            atualizadoEm: versaoAtual,
+          }),
+        });
+        const dados = await resposta.json().catch(() => null) as {
+          ok?: boolean;
+          erro?: string;
+          atualizadoEm?: string;
+          etapa?: PreVendaOperacional["logistica"]["etapa"];
+          itens?: PreVendaOperacional["logistica"]["itens"];
+          responsavel?: string;
+          historico?: PreVendaOperacional["logistica"]["historico"];
+        } | null;
+        if (!resposta.ok || !dados?.ok) {
+          if (dados?.erro === "pedido_alterado" || dados?.erro === "itens_alterados") {
+            setErroOperacao("Outra pessoa atualizou este pedido. A fila foi recarregada.");
+            emSalvamentoRef.current.set(pedidoId, 0);
+            await carregar();
+            return null;
+          }
+          throw new Error(dados?.erro ?? "falhou");
+        }
+        const novoAtualizado = dados.atualizadoEm ?? versaoAtual ?? new Date().toISOString();
+        versaoLogisticaRef.current.set(pedidoId, novoAtualizado);
+        const restantes = (emSalvamentoRef.current.get(pedidoId) ?? 1) - 1;
+        if (restantes <= 0) {
+          setPedidos((atual) => {
+            const proxima = atual.map((p) => p.id === pedidoId ? {
+              ...p,
+              logistica: {
+                etapa: dados.etapa ?? novaEtapa,
+                itens: dados.itens ?? novosItens,
+                responsavel: dados.responsavel ?? autor,
+                atualizadoEm: novoAtualizado,
+                historico: dados.historico ?? p.logistica.historico,
+              },
+            } : p);
+            pedidosRef.current = proxima;
+            return proxima;
+          });
+        }
+        return novoAtualizado;
+      } catch {
+        setErroOperacao(`Não foi possível salvar a separação do pedido #${codigoPedido}.`);
+        emSalvamentoRef.current.set(pedidoId, 0);
+        await carregar();
+        return null;
+      } finally {
+        const restantes = Math.max(0, (emSalvamentoRef.current.get(pedidoId) ?? 1) - 1);
+        if (restantes === 0) {
+          emSalvamentoRef.current.delete(pedidoId);
+          setSalvandoId((atual) => (atual === pedidoId ? null : atual));
+        } else {
+          emSalvamentoRef.current.set(pedidoId, restantes);
+        }
+      }
+    });
+
+    filaSalvarRef.current.set(pedidoId, tarefa);
+    return tarefa;
   }, [responsavel, carregar]);
 
   const marcarItemEmFalta = useCallback(async (pedido: PreVendaOperacional, indice: number, faltaUrl: string) => {
@@ -404,13 +482,19 @@ export default function PainelSeparacaoFila({ pedidoId, linkInvalido }: {
   }, [itensPrateleira, lotePegos, pedidos, salvarLogistica, somAtivo]);
 
   const alternarItem = useCallback(async (pedido: PreVendaOperacional, indice: number, marcado: boolean) => {
-    const novosItens = pedido.itens.map((_, i) => {
-      const atual = pedido.logistica.itens[i] ?? { estado: "pendente" as const, nota: "" };
+    const pedidoAtual = pedidosRef.current.find((p) => p.id === pedido.id) ?? pedido;
+    const chave = `${pedidoAtual.id}-${indice}`;
+    if (!marcado && bipadosRef.current[chave]) {
+      delete bipadosRef.current[chave];
+      setBipados({ ...bipadosRef.current });
+    }
+    const novosItens = pedidoAtual.itens.map((_, i) => {
+      const atual = pedidoAtual.logistica.itens[i] ?? { estado: "pendente" as const, nota: "" };
       if (i !== indice) return atual;
       return { estado: marcado ? "separado" as const : "pendente" as const, nota: marcado ? atual.nota : "" };
     });
-    const novaEtapa = proximaEtapaSeparacao(pedido.logistica.etapa, novosItens, false);
-    await salvarLogistica(pedido, novosItens, novaEtapa);
+    const novaEtapa = proximaEtapaSeparacao(pedidoAtual.logistica.etapa, novosItens, false);
+    await salvarLogistica(pedidoAtual, novosItens, novaEtapa);
   }, [salvarLogistica]);
 
   const imprimirEtiquetaPedido = useCallback((pedido: PreVendaOperacional) => {
@@ -492,48 +576,84 @@ export default function PainelSeparacaoFila({ pedidoId, linkInvalido }: {
     void encerrar(pedido, "concluida");
   }, [encerrar]);
 
-  const processarScanner = useCallback(async (pedido: PreVendaOperacional) => {
-    const codigoLido = scannerValor.trim().replace(/\D/g, "");
+  const processarCodigoLido = useCallback((pedidoBase: PreVendaOperacional, valorBruto: string, manterFoco = false) => {
+    const codigoLido = valorBruto.trim().replace(/\D/g, "");
     if (!codigoLido) return;
-    setScannerValor("");
+    const pedido = pedidosRef.current.find((p) => p.id === pedidoBase.id) ?? pedidoBase;
 
     const indiceAlvo = pedido.itens.findIndex((item, i) => {
-      const eanItem = (item.ean ?? "").replace(/\D/g, "");
-      if (!eanItem || eanItem !== codigoLido) return false;
+      if (!codigosBarrasIguais(item.ean, codigoLido)) return false;
       const estado = pedido.logistica.itens[i]?.estado;
       return estado !== "separado" && estado !== "substituido";
     });
 
     if (indiceAlvo === -1) {
-      const jaSeparado = pedido.itens.some((item) => (item.ean ?? "").replace(/\D/g, "") === codigoLido);
+      const jaSeparado = pedido.itens.some((item) => codigosBarrasIguais(item.ean, codigoLido));
       const texto = jaSeparado
         ? `Este produto já foi separado no pedido #${pedido.codigo}.`
         : `Código ${codigoLido} não faz parte deste pedido.`;
       setScannerStatus({ ok: false, texto });
       if (somAtivo) tocarAlertaSonoro("erro");
+      if (manterFoco) scannerRef.current?.focus();
       return;
     }
 
     const item = pedido.itens[indiceAlvo];
     const chave = `${pedido.id}-${indiceAlvo}`;
-    const contagem = (bipados[chave] ?? 0) + 1;
-    setBipados((atual) => ({ ...atual, [chave]: contagem }));
+    const contagem = (bipadosRef.current[chave] ?? 0) + 1;
+    bipadosRef.current[chave] = contagem;
+    setBipados({ ...bipadosRef.current });
 
     if (contagem >= item.quantidade) {
       setScannerStatus({ ok: true, texto: `Separado: ${item.nome} (${contagem}/${item.quantidade})` });
       if (somAtivo) tocarAlertaSonoro("ok");
-      await alternarItem(pedido, indiceAlvo, true);
+      void alternarItem(pedido, indiceAlvo, true);
     } else {
       setScannerStatus({ ok: true, texto: `Faltam ${item.quantidade - contagem} unidade(s) de ${item.nome}` });
       if (somAtivo) tocarAlertaSonoro("ok");
     }
-  }, [scannerValor, bipados, somAtivo, alternarItem]);
+    if (manterFoco) scannerRef.current?.focus();
+  }, [somAtivo, alternarItem]);
+
+  const dispararLeituraInput = useCallback((pedido: PreVendaOperacional) => {
+    const burst = scannerBurstRef.current;
+    if (burst.timer !== null) {
+      window.clearTimeout(burst.timer);
+      burst.timer = null;
+    }
+    burst.teclasRapidas = 0;
+    const input = scannerRef.current;
+    const valor = input?.value ?? "";
+    if (input) input.value = "";
+    if (valor.trim()) processarCodigoLido(pedido, valor, true);
+  }, [processarCodigoLido]);
 
   useEffect(() => {
     const aoTeclar = (e: KeyboardEvent) => {
       const alvo = e.target as HTMLElement | null;
       const emCampo = Boolean(alvo && (alvo.tagName === "INPUT" || alvo.tagName === "TEXTAREA" || alvo.tagName === "SELECT" || alvo.isContentEditable));
       if (emCampo) return;
+
+      // Captura global do leitor USB quando o operador está na aba "1. Separar" mesmo sem clicar no campo
+      if (pedidoFoco && aba === "a_separar" && !loteAberto && !fotoAmpliada && !e.ctrlKey && !e.altKey && !e.metaKey) {
+        const agora = performance.now();
+        const gs = globalScanRef.current;
+        if (/^[0-9]$/.test(e.key)) {
+          if (agora - gs.ultimaTeclaMs > 90) gs.buffer = "";
+          gs.buffer += e.key;
+          gs.ultimaTeclaMs = agora;
+          return;
+        }
+        if ((e.key === "Enter" || e.key === "Tab") && gs.buffer.length >= 8 && agora - gs.ultimaTeclaMs < 140) {
+          e.preventDefault();
+          const lido = gs.buffer;
+          gs.buffer = "";
+          processarCodigoLido(pedidoFoco, lido, false);
+          return;
+        }
+        if (gs.buffer) gs.buffer = "";
+      }
+
       if (e.key === "/") {
         e.preventDefault();
         buscaRef.current?.focus();
@@ -557,7 +677,7 @@ export default function PainelSeparacaoFila({ pedidoId, linkInvalido }: {
     };
     window.addEventListener("keydown", aoTeclar);
     return () => window.removeEventListener("keydown", aoTeclar);
-  }, [lista, pedidoFoco, aba, noHistorico, imprimirEtiquetaPedido]);
+  }, [lista, pedidoFoco, aba, loteAberto, fotoAmpliada, noHistorico, imprimirEtiquetaPedido, processarCodigoLido]);
 
   const pedidoCancelando = confirmandoCancelarId ? pedidos.find((p) => p.id === confirmandoCancelarId) ?? null : null;
   const pedidoConcluindoConfirm = confirmandoConcluirId ? pedidos.find((p) => p.id === confirmandoConcluirId) ?? null : null;
@@ -632,7 +752,7 @@ export default function PainelSeparacaoFila({ pedidoId, linkInvalido }: {
               className="sep-scanner-form"
               onSubmit={(e) => {
                 e.preventDefault();
-                void processarScanner(pedido);
+                dispararLeituraInput(pedido);
               }}
             >
               <label className="sep-scanner-label">
@@ -641,9 +761,41 @@ export default function PainelSeparacaoFila({ pedidoId, linkInvalido }: {
                   ref={scannerRef}
                   type="text"
                   inputMode="numeric"
-                  value={scannerValor}
-                  onChange={(e) => setScannerValor(e.target.value)}
-                  placeholder="Passe o leitor de código de barras aqui (opcional)"
+                  autoComplete="off"
+                  spellCheck={false}
+                  defaultValue=""
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === "Tab") {
+                      if (e.currentTarget.value.trim()) {
+                        e.preventDefault();
+                        dispararLeituraInput(pedido);
+                      }
+                      return;
+                    }
+                    if (/^[0-9]$/.test(e.key)) {
+                      const agora = performance.now();
+                      const burst = scannerBurstRef.current;
+                      if (agora - burst.ultimaTeclaMs < 60) {
+                        burst.teclasRapidas += 1;
+                      } else {
+                        burst.teclasRapidas = 1;
+                      }
+                      burst.ultimaTeclaMs = agora;
+                      if (burst.timer !== null) {
+                        window.clearTimeout(burst.timer);
+                        burst.timer = null;
+                      }
+                      if (burst.teclasRapidas >= 8) {
+                        burst.timer = window.setTimeout(() => {
+                          burst.timer = null;
+                          if ((scannerRef.current?.value.replace(/\D/g, "").length ?? 0) >= 8) {
+                            dispararLeituraInput(pedido);
+                          }
+                        }, 130);
+                      }
+                    }
+                  }}
+                  placeholder="Passe o leitor de código de barras (pode bipar direto)"
                 />
               </label>
               <button type="submit" className="sep-scanner-ok-btn">Conferir</button>
@@ -675,7 +827,6 @@ export default function PainelSeparacaoFila({ pedidoId, linkInvalido }: {
                       type="button"
                       className="sep-item-botao"
                       aria-pressed={separado}
-                      disabled={salvandoId === pedido.id}
                       onClick={() => void alternarItem(pedido, indice, !separado)}
                     >
                       <span className="sep-check-icone" aria-hidden="true">{separado ? "✓" : ""}</span>

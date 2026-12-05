@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   agruparItensPrateleira,
   classificarSla,
+  codigosBarrasIguais,
   detectarAlertasFarmacia,
   filtrarFilaExpedicao,
   gerarHtmlEtiquetaSacola,
@@ -243,4 +244,14 @@ test("agruparItensPrateleira soma produtos pendentes por setor e ignora separado
     { id: "p1", codigo: "UF-801", indice: 0, quantidade: 2 },
     { id: "p2", codigo: "UF-802", indice: 0, quantidade: 3 },
   ]);
+});
+
+test("codigosBarrasIguais compara EAN exato e tolera zero à esquerda entre EAN-13 e GTIN-14", () => {
+  assert.equal(codigosBarrasIguais("7896094921979", "7896094921979"), true);
+  assert.equal(codigosBarrasIguais("07896094921979", "7896094921979"), true);
+  assert.equal(codigosBarrasIguais("7896094921979", "07896094921979"), true);
+  assert.equal(codigosBarrasIguais(" 789-6094-921979 ", "7896094921979"), true);
+  assert.equal(codigosBarrasIguais("7896094921979", "7896094921978"), false);
+  assert.equal(codigosBarrasIguais("", "7896094921979"), false);
+  assert.equal(codigosBarrasIguais(null, undefined), false);
 });
