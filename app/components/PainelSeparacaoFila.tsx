@@ -671,11 +671,12 @@ export default function PainelSeparacaoFila() {
 
   const imprimirEtiquetaPedido = useCallback((pedido: PreVendaOperacional) => {
     const totalPedido = pedido.totalCentavos + (pedido.modo === "casa" ? pedido.taxaEntregaCentavos ?? 0 : 0);
+    const semTrocoInformado = /sem troco/i.test(pedido.cliente?.pagamento ?? "");
     const troco = trocoCalculado(valorPagoDoPagamento(pedido.cliente?.pagamento), totalPedido);
     const opcoes = opcoesEtiquetaDoPedido({
       modo: pedido.modo,
       pagamento: pedido.cliente?.pagamento,
-      trocoCentavos: troco && troco > 0 ? troco : null,
+      trocoCentavos: semTrocoInformado ? 0 : troco !== null && troco >= 0 ? troco : null,
       receita: pedido.alertasFarmacia?.receita,
       geladeira: pedido.alertasFarmacia?.geladeira,
     });
@@ -867,6 +868,7 @@ export default function PainelSeparacaoFila() {
     const whatsappCliente = linkWhatsappCliente(pedido.cliente?.telefone);
     const pixEntrega = pedido.modo === "casa" && /\bpix\b/i.test(pedido.cliente?.pagamento ?? "");
     const cartaoEntrega = pedido.modo === "casa" && /cart[aã]o|d[eé]bito|cr[eé]dito/i.test(pedido.cliente?.pagamento ?? "");
+    const dinheiroSemTroco = pedido.modo === "casa" && /dinheiro/i.test(pedido.cliente?.pagamento ?? "") && /sem troco/i.test(pedido.cliente?.pagamento ?? "");
 
     return (
       <article className="sep-detalhe-card">
@@ -896,14 +898,14 @@ export default function PainelSeparacaoFila() {
         </header>
 
         {/* Alertas críticos (só aparecem se existirem) */}
-        {!noHistorico && (pedido.alertasFarmacia?.receita || pedido.alertasFarmacia?.geladeira || pixEntrega || cartaoEntrega || troco !== null) ? (
+        {!noHistorico && (pedido.alertasFarmacia?.receita || pedido.alertasFarmacia?.geladeira || pixEntrega || cartaoEntrega || dinheiroSemTroco || troco !== null) ? (
           <div className="sep-alertas-barra">
             {pedido.alertasFarmacia?.receita ? <span className="sep-alerta-amarelo">Receita / Controlado · conferir antes de entregar</span> : null}
             {pedido.alertasFarmacia?.geladeira ? <span className="sep-alerta-amarelo">Geladeira / Termolábil</span> : null}
             {pixEntrega ? <span className="sep-alerta-amarelo">PIX · Só entregar (não cobrar)</span> : null}
             {cartaoEntrega ? <span className="sep-alerta-amarelo">Levar maquininha · {dinheiro(totalPedido)}</span> : null}
             {troco !== null && troco > 0 ? <span className="sep-alerta-amarelo">Levar troco: {dinheiro(troco)}</span> : null}
-            {troco === 0 ? <span className="sep-alerta-amarelo">Dinheiro exato (sem troco)</span> : null}
+            {troco === 0 || dinheiroSemTroco ? <span className="sep-alerta-amarelo">Dinheiro (sem troco)</span> : null}
             {troco !== null && troco < 0 ? <span className="sep-alerta-erro">Valor informado insuficiente (faltam {dinheiro(-troco)})</span> : null}
           </div>
         ) : null}

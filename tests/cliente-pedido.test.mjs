@@ -9,6 +9,9 @@ test("cliente: entrega junta rua e bairro, valida celular e mostra o troco", () 
   assert.equal(c.endereco, "Rua Inglaterra, 100, Nações Unidas");
   assert.equal(c.telefone, "5531912345678");
   assert.match(c.pagamento ?? "", /^Dinheiro \(troco para R\$\s?100,00\)$/);
+
+  const semTroco = validarCliente("casa", { nome: "João", rua: "Rua A, 10", bairro: "Fátima", pagamento: "Dinheiro", trocoCentavos: 0 });
+  assert.equal(semTroco.pagamento, "Dinheiro (sem troco)");
 });
 
 test("cliente: retirada não guarda endereço nem troco", () => {

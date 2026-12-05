@@ -27,8 +27,13 @@ export function validarCliente(modo: string, bruto: unknown): ClientePedido {
   const rua = limpar(c.rua, 120);
   const bairro = limpar(c.bairro, 60);
   const forma = typeof c.pagamento === "string" ? FORMAS_PAGAMENTO_CLIENTE.find((f) => f === c.pagamento) : undefined;
-  const troco = Number.isInteger(c.trocoCentavos) && Number(c.trocoCentavos) > 0 && Number(c.trocoCentavos) <= 100_000_00 ? Number(c.trocoCentavos) : null;
-  const reais = troco === null ? "" : ` (troco para R$ ${(troco / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })})`;
+  const troco = Number.isInteger(c.trocoCentavos) && Number(c.trocoCentavos) >= 0 && Number(c.trocoCentavos) <= 100_000_00 ? Number(c.trocoCentavos) : null;
+  const reais =
+    troco === null
+      ? ""
+      : troco === 0
+      ? " (sem troco)"
+      : ` (troco para R$ ${(troco / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })})`;
   return {
     nome: nome.length >= 2 ? nome : null,
     endereco: modo === "casa" && rua.length >= 3 ? [rua, bairro].filter(Boolean).join(", ") : null,
