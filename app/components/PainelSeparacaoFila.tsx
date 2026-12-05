@@ -251,7 +251,10 @@ export default function PainelSeparacaoFila() {
     }
     setConfirmandoRelancarId(null);
 
-    const preparo = prepararItensParaPonte(pedido.itens, pedido.logistica.itens);
+    const preparo = prepararItensParaPonte(pedido.itens, pedido.logistica.itens, {
+      modo: pedido.modo,
+      taxaEntregaCentavos: pedido.taxaEntregaCentavos,
+    });
     if (preparo.itensValidos.length === 0) {
       setPonteFeedback({ pedidoId: pedido.id, ok: false, texto: mensagemErroPonte("sem_itens") });
       if (somAtivo) tocarAlertaSonoro("erro");
