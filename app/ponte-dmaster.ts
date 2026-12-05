@@ -5,6 +5,24 @@
 
 export const PONTE_DMASTER_URL_PADRAO = "http://127.0.0.1:47821";
 
+/**
+ * Códigos EAN-13 internos (prefixo GS1 200, uso interno de loja — nunca colide com produtos 789/790)
+ * com dígito verificador válido para cadastro das taxas de entrega no DMaster.
+ */
+export const EAN_TAXA_ENTREGA_POR_CENTAVOS: Readonly<Record<number, string>> = {
+  100: "2000000001005",
+  200: "2000000002002",
+  300: "2000000003009",
+  400: "2000000004006",
+  500: "2000000005003",
+};
+
+/** Retorna o EAN-13 interno cadastrado para a taxa de entrega em centavos, ou null se não houver. */
+export function eanTaxaEntrega(taxaCentavos: number | null | undefined): string | null {
+  if (!Number.isInteger(taxaCentavos) || !taxaCentavos || taxaCentavos <= 0) return null;
+  return EAN_TAXA_ENTREGA_POR_CENTAVOS[taxaCentavos] ?? null;
+}
+
 export type ModoQuantidadePonte = "repetir" | "multiplicador_x" | "multiplicador_asterisco";
 
 export type ItemEnvioPonte = {
@@ -18,6 +36,7 @@ export type ResultadoPreparoPonte = {
   semEan: Array<{ nome: string; quantidade: number }>;
   ignoradosEmFalta: number;
   totalUnidades: number;
+  taxaEntregaIncluida: boolean;
 };
 
 export type StatusPonteDMaster = {
@@ -50,15 +69,17 @@ export type RespostaLancamentoPonte = {
   filtroJanela?: string;
 };
 
-/** Prepara os itens de um pedido para envio ao DMaster, pulando itens em falta e separando itens sem EAN. */
+/** Prepara os itens de um pedido para envio ao DMaster, pulando itens em falta, separando itens sem EAN e incluindo a taxa de entrega quando aplicável. */
 export function prepararItensParaPonte(
   itens: ReadonlyArray<{ nome: string; quantidade: number; ean?: string }>,
   estados?: ReadonlyArray<{ estado?: "pendente" | "separado" | "indisponivel" | "substituido" } | undefined>,
+  opcoes?: { modo?: "retirar" | "casa"; taxaEntregaCentavos?: number | null },
 ): ResultadoPreparoPonte {
   const itensValidos: ItemEnvioPonte[] = [];
   const semEan: Array<{ nome: string; quantidade: number }> = [];
   let ignoradosEmFalta = 0;
   let totalUnidades = 0;
+  let taxaEntregaIncluida = false;
 
   itens.forEach((item, i) => {
     const estado = estados?.[i]?.estado;
@@ -76,7 +97,19 @@ export function prepararItensParaPonte(
     totalUnidades += quantidade;
   });
 
-  return { itensValidos, semEan, ignoradosEmFalta, totalUnidades };
+  if (opcoes?.modo === "casa" && typeof opcoes.taxaEntregaCentavos === "number" && opcoes.taxaEntregaCentavos > 0) {
+    const valorFormatado = (opcoes.taxaEntregaCentavos / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+    const eanTaxa = eanTaxaEntrega(opcoes.taxaEntregaCentavos);
+    if (eanTaxa) {
+      itensValidos.push({ nome: `Taxa de entrega (${valorFormatado})`, ean: eanTaxa, quantidade: 1 });
+      totalUnidades += 1;
+      taxaEntregaIncluida = true;
+    } else {
+      semEan.push({ nome: `Taxa de entrega (${valorFormatado})`, quantidade: 1 });
+    }
+  }
+
+  return { itensValidos, semEan, ignoradosEmFalta, totalUnidades, taxaEntregaIncluida };
 }
 
 /** Traduz códigos de erro retornados pela ponte local em mensagens claras para o operador. */

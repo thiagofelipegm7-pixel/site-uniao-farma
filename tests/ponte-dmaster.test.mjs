@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mensagemErroPonte, prepararItensParaPonte } from "../app/ponte-dmaster.ts";
+import {
+  EAN_TAXA_ENTREGA_POR_CENTAVOS,
+  eanTaxaEntrega,
+  mensagemErroPonte,
+  prepararItensParaPonte,
+} from "../app/ponte-dmaster.ts";
 
 test("prepararItensParaPonte filtra itens em falta, limpa EAN e separa itens sem código de barras", () => {
   const resultado = prepararItensParaPonte(
@@ -33,4 +38,34 @@ test("mensagemErroPonte traduz erros operacionais da ponte com clareza", () => {
   assert.ok(mensagemErroPonte("foco_perdido").includes("foco"));
   assert.ok(mensagemErroPonte("nao_focou_janela").includes("Administrador"));
   assert.ok(mensagemErroPonte("chave_invalida").includes("Ajustes"));
+});
+
+test("códigos EAN-13 de taxa de entrega têm dígito verificador válido e entram só em entrega", () => {
+  for (const [centavosStr, ean] of Object.entries(EAN_TAXA_ENTREGA_POR_CENTAVOS)) {
+    assert.match(ean, /^200\d{10}$/, `EAN de ${centavosStr} deve ser 200 + 10 dígitos`);
+    let soma = 0;
+    for (let i = 0; i < 12; i++) soma += Number(ean[i]) * (i % 2 === 0 ? 1 : 3);
+    const dv = (10 - (soma % 10)) % 10;
+    assert.equal(Number(ean[12]), dv, `Dígito verificador inválido para ${ean}`);
+  }
+  assert.equal(eanTaxaEntrega(100), "2000000001005");
+  assert.equal(eanTaxaEntrega(500), "2000000005003");
+  assert.equal(eanTaxaEntrega(700), null);
+
+  const entrega = prepararItensParaPonte(
+    [{ nome: "Dipirona 1g", quantidade: 1, ean: "7899547500356" }],
+    [{ estado: "separado" }],
+    { modo: "casa", taxaEntregaCentavos: 200 },
+  );
+  assert.equal(entrega.taxaEntregaIncluida, true);
+  assert.equal(entrega.itensValidos.length, 2);
+  assert.equal(entrega.itensValidos[1].ean, "2000000002002");
+
+  const retirada = prepararItensParaPonte(
+    [{ nome: "Dipirona 1g", quantidade: 1, ean: "7899547500356" }],
+    [{ estado: "separado" }],
+    { modo: "retirar", taxaEntregaCentavos: 200 },
+  );
+  assert.equal(retirada.taxaEntregaIncluida, false);
+  assert.equal(retirada.itensValidos.length, 1);
 });
