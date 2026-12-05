@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { STAFF_COOKIE, verifyStaffSession } from "./app/staff-auth";
+import { linkSeparacaoDoPedido } from "./app/pedido-vinculado";
 import { classificarBotIa, origemReferenciaIa } from "./app/seo-ia/telemetria-ia";
 
 const CANONICAL_HOST = "xn--uniofarmasabar-8gbu.com.br";
@@ -114,7 +115,12 @@ export async function middleware(request: NextRequest) {
 
   const login = request.nextUrl.clone();
   login.pathname = "/interno/entrar";
-  login.searchParams.set("next", pathname);
+  const pedidos = request.nextUrl.searchParams.getAll("pedido");
+  const destinoPedido = pathname === "/interno/separacao" && pedidos.length === 1
+    ? linkSeparacaoDoPedido(pedidos[0])
+    : null;
+  if (destinoPedido) login.searchParams.delete("pedido");
+  login.searchParams.set("next", destinoPedido ?? pathname);
   return withSecurityHeaders(NextResponse.redirect(login), "no-store");
 }
 

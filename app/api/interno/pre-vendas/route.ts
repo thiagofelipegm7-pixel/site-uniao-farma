@@ -1,4 +1,5 @@
 import { banco } from "../../../estoque-fonte";
+import { idPedidoVinculado } from "../../../pedido-vinculado";
 import type { Banco as BancoCompleto } from "../../../nomes-corrigidos";
 import { garantirColunasRetirada } from "../../../retirada";
 import { detectarAlertasFarmacia, linkRetiradaPronta, linkSaiuEntrega, normalizarChaveProduto } from "../../../expedicao";
@@ -71,18 +72,24 @@ async function prepararTabela(db: Banco) {
 }
 
 /** Lista interna protegida pelo middleware de autenticação da equipe. */
-export async function GET() {
+export async function GET(request: Request) {
+  const ids = new URL(request.url).searchParams.getAll("pedido");
+  const pedidoId = ids.length === 1 ? idPedidoVinculado(ids[0]) : null;
+  if (ids.length && !pedidoId) return Response.json({ ok: false, erro: "pedido_invalido" }, { status: 400, headers: SEM_CACHE });
   const db = banco() as Banco | null;
   if (!db) return Response.json({ ok: false, erro: "sem_banco" }, { status: 503, headers: SEM_CACHE });
   await prepararTabela(db);
   await garantirColunasRetirada(db as unknown as BancoCompleto);
   await garantirColunasEdicao(db as unknown as BancoCompleto);
   const limite = new Date(Date.now() - 90 * 86_400_000).toISOString();
-  await db.prepare("DELETE FROM pre_venda WHERE criado_em < ?").bind(limite).run();
+  if (!pedidoId) await db.prepare("DELETE FROM pre_venda WHERE criado_em < ?").bind(limite).run();
   await db.exec("CREATE TABLE IF NOT EXISTS pedido_logistica (pre_venda_id TEXT PRIMARY KEY, etapa TEXT NOT NULL DEFAULT 'pendente', itens_json TEXT NOT NULL DEFAULT '[]', responsavel TEXT, atualizado_em TEXT NOT NULL, historico_json TEXT NOT NULL DEFAULT '[]')");
-  await db.prepare("DELETE FROM pedido_logistica WHERE pre_venda_id NOT IN (SELECT id FROM pre_venda)").bind().run();
-  const { results } = await db.prepare("SELECT id, codigo, unidade, modo, itens_json, total_centavos, status, criado_em, atualizado_em, aviso_telefone, editado_em, editado_por, edicoes_json FROM pre_venda WHERE criado_em >= ? ORDER BY criado_em DESC LIMIT 500")
-    .bind(limite).all<LinhaPreVenda>();
+  if (!pedidoId) await db.prepare("DELETE FROM pedido_logistica WHERE pre_venda_id NOT IN (SELECT id FROM pre_venda)").bind().run();
+  const selecionar = "SELECT id, codigo, unidade, modo, itens_json, total_centavos, status, criado_em, atualizado_em, aviso_telefone, editado_em, editado_por, edicoes_json FROM pre_venda WHERE criado_em >= ?";
+  const { results } = await (pedidoId
+    ? db.prepare(`${selecionar} AND id = ?`).bind(limite, pedidoId)
+    : db.prepare(`${selecionar} ORDER BY criado_em DESC LIMIT 500`).bind(limite)
+  ).all<LinhaPreVenda>();
   const logisticaPorId = new Map<string, LinhaLogistica>();
   if (results.length) {
     const ids = results.map((linha) => linha.id);

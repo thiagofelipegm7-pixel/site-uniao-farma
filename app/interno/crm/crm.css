@@ -102,6 +102,17 @@
   border-radius: 6px;
   font-size: 12px;
 }
+.crm-pedido-resumo a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
+  padding-inline: 8px;
+  color: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.crm-pedido-resumo a:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .crm-pedido { max-height: 155px; overflow: auto; }
 .crm-pedido form, .crm-pedido li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .crm-pedido input { width: 100px; }

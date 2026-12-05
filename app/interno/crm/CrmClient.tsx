@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { AlertTriangle, ArrowLeft, ArrowUpRight, Check, Clock3, MessageCircle, Package, Plus, RefreshCw, Search, Send, Sparkles, UserRound, UsersRound, X } from "lucide-react";
 import { WHATSAPP_SLA } from "../../site-config";
+import { linkSeparacaoDoPedido } from "../../pedido-vinculado";
 import CrmPedido, { resumoPedido, type PedidoVinculado } from "./CrmPedido";
 import CrmGestao from "./CrmGestao";
 
@@ -60,6 +61,7 @@ export default function CrmClient() {
   const readerNearEnd = useRef(true);
   const detail = detailState?.id === activeId ? detailState.data : null;
   const lastMessage = detail?.mensagens.at(-1)?.id;
+  const linkSeparacao = detail?.pedido?.status !== "cancelada" ? linkSeparacaoDoPedido(detail?.pedido?.id) : null;
 
   useEffect(() => {
     const area = messageListRef.current;
@@ -368,7 +370,12 @@ export default function CrmClient() {
               <button type="button" aria-pressed={noteMode} onClick={() => { setShowOrder(false); setNoteMode(!noteMode); }}><Plus size={15} /> Nota interna</button>
               <button type="button" aria-expanded={showOrder} disabled={!detail} onClick={() => { setNoteMode(false); setShowOrder(!showOrder); }}><Package size={15} /> {detail?.pedido ? "Gerenciar pedido" : "Vincular pedido"}</button>
             </div>
-            {detail?.pedido && <div className="crm-pedido-resumo"><strong>Pedido {detail.pedido.codigo}</strong><span>{resumoPedido(detail.pedido)}</span></div>}
+            {detail?.pedido && <div className="crm-pedido-resumo">
+              <strong>Pedido {detail.pedido.codigo}</strong>
+              <span>{resumoPedido(detail.pedido)}</span>
+              {linkSeparacao && <a href={linkSeparacao} target="_blank" rel="noopener noreferrer"
+                aria-label={`Abrir separação do pedido ${detail.pedido.codigo} em nova aba`}>Abrir separação ↗</a>}
+            </div>}
             {showOrder && <CrmPedido key={activeId} conversa={activeId} pedido={detail?.pedido ?? null} bloqueado={busy || occupied} vincular={(id) => action("vincular_pedido", id)} />}
             {noteMode && <div className="crm-note-composer">
               <textarea autoFocus aria-label="Nota interna" maxLength={2000} placeholder="Escreva uma nota visível somente para a equipe…" value={noteDraft} onChange={(e) => setNoteDraft(e.target.value)} rows={2} />

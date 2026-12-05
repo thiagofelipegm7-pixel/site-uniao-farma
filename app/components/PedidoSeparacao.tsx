@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { gerarHtmlEtiquetaSacola, type AlertasFarmacia, type OpcoesEtiqueta } from "../expedicao";
 import "./pedido-separacao.css";
 
@@ -78,6 +78,7 @@ export default function PedidoSeparacao({
   const [itens, setItens] = useState<Item[]>(logistica.itens);
   const [responsavel, setResponsavel] = useState(logistica.responsavel);
   const [dirty, setDirty] = useState(false);
+  const versaoDoRascunho = useRef({ pedidoEditadoEm, atualizadoEm: logistica.atualizadoEm });
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState("");
   const [mensagem, setMensagem] = useState("");
@@ -92,6 +93,8 @@ export default function PedidoSeparacao({
 
   useEffect(() => {
     if (dirty) return;
+    // A atualização da fila não pode trocar a versão de um rascunho ainda não salvo.
+    versaoDoRascunho.current = { pedidoEditadoEm, atualizadoEm: logistica.atualizadoEm };
     // eslint-disable-next-line react-hooks/set-state-in-effect -- rehidrata o cartão quando outra pessoa atualizou a fila
     setEtapa(etapaAtual(logistica));
     setItens(logistica.itens);
@@ -103,7 +106,7 @@ export default function PedidoSeparacao({
         if (salvo) setResponsavel(salvo);
       } catch { /* localStorage indisponível */ }
     }
-  }, [dirty, logistica]);
+  }, [dirty, logistica, pedidoEditadoEm]);
 
   const transicoes = TRANSICOES[etapa].filter((proxima) =>
     proxima !== "em_entrega" && proxima !== "entregue" ? proxima !== "aguardando_retirada" || modo === "retirar" : modo === "casa",
@@ -177,7 +180,7 @@ export default function PedidoSeparacao({
       const resposta = await fetch("/api/interno/logistica", {
         method: "PATCH",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ id, pedidoEditadoEm, etapa, itens, responsavel, atualizadoEm: logistica.atualizadoEm }),
+        body: JSON.stringify({ id, ...versaoDoRascunho.current, etapa, itens, responsavel }),
       });
       const dados = await resposta.json() as { ok?: boolean; erro?: string };
       if (!resposta.ok || !dados.ok) {
@@ -240,7 +243,7 @@ export default function PedidoSeparacao({
                 setDirty(true);
               }}>{Object.entries(ROTULO_ITEM).map(([valor, rotulo]) => <option key={valor} value={valor}>{rotulo}</option>)}</select>
             </label> : <span className="pedido-item-estado-texto">{ROTULO_ITEM[item.estado]}</span>}
-            {!somenteLeitura && (item.estado === "indisponivel" || item.estado === "substituido") ? <label className="pedido-item-nota"><span>{item.estado === "substituido" ? "Qual item foi oferecido?" : "Qual o motivo ou alternativa?"}</span>
+            {!somenteLeitura && (item.estado === "indisponivel" || item.estado === "substituido") ? <label className="pedido-item-nota"><span>{item.estado === "substituido" ? "Qual item o cliente aceitou?" : "Qual o motivo ou alternativa?"}</span>
               <input maxLength={160} value={item.nota} disabled={salvando} onChange={(event) => {
                 setItens((atuais) => atuais.map((atual, i) => i === indice ? { ...atual, nota: event.target.value } : atual));
                 setDirty(true);

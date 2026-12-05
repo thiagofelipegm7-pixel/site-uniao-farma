@@ -22,7 +22,11 @@ const UNIDADE: Record<string, string> = { fatima: "Nossa Senhora de Fátima", na
 
 const dataHora = (texto: string) => new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Sao_Paulo" }).format(new Date(texto));
 
-export default function PainelSeparacaoFila() {
+export default function PainelSeparacaoFila({ pedidoId, linkInvalido }: {
+  pedidoId?: string | null;
+  linkInvalido?: boolean;
+} = {}) {
+  const pedidoDireto = Boolean(pedidoId || linkInvalido);
   const router = useRouter();
   const [pedidos, setPedidos] = useState<PreVendaOperacional[]>([]);
   const [busca, setBusca] = useState("");
@@ -35,15 +39,18 @@ export default function PainelSeparacaoFila() {
   const tamanhoPagina = 25;
 
   const carregar = useCallback(async () => {
+    if (linkInvalido) return;
     try {
-      const resposta = await fetch("/api/interno/pre-vendas", { cache: "no-store" });
+      const url = pedidoId ? `/api/interno/pre-vendas?${new URLSearchParams({ pedido: pedidoId })}` : "/api/interno/pre-vendas";
+      const resposta = await fetch(url, { cache: "no-store" });
       if (resposta.redirected || (resposta.headers.get("content-type") ?? "").includes("text/html")) {
         router.push(`/interno/entrar?next=${encodeURIComponent(window.location.pathname + window.location.search)}`);
         return;
       }
       const dados = await resposta.json() as { ok?: boolean; erro?: string; preVendas?: PreVendaOperacional[] };
       if (!resposta.ok || !dados.ok) throw new Error(dados.erro ?? "Não foi possível carregar a fila.");
-      setPedidos(Array.isArray(dados.preVendas) ? dados.preVendas : []);
+      const pedidosCarregados = Array.isArray(dados.preVendas) ? dados.preVendas : [];
+      setPedidos(pedidoId ? pedidosCarregados.filter((p) => p.id === pedidoId) : pedidosCarregados);
       setAgora(Date.now());
       setErro("");
     } catch {
@@ -51,20 +58,21 @@ export default function PainelSeparacaoFila() {
     } finally {
       setCarregando(false);
     }
-  }, [router]);
+  }, [linkInvalido, pedidoId, router]);
 
   useEffect(() => {
+    if (linkInvalido) return;
     const inicio = window.setTimeout(() => void carregar(), 0);
     const intervalo = window.setInterval(() => void carregar(), 60_000);
     return () => { window.clearTimeout(inicio); window.clearInterval(intervalo); };
-  }, [carregar]);
+  }, [carregar, linkInvalido]);
 
   const abertos = useMemo(() => pedidos
     .filter((p) => p.status !== "cancelada" && p.logistica.etapa !== "entregue" && p.logistica.etapa !== "retirado")
     .sort((a, b) => Date.parse(a.criadoEm) - Date.parse(b.criadoEm)), [pedidos]);
   const filtrados = useMemo(
-    () => filtrarFilaExpedicao(abertos, { etapa: filtroEtapa, modo: filtroModo, busca }),
-    [abertos, filtroEtapa, filtroModo, busca],
+    () => pedidoDireto ? abertos : filtrarFilaExpedicao(abertos, { etapa: filtroEtapa, modo: filtroModo, busca }),
+    [abertos, filtroEtapa, filtroModo, busca, pedidoDireto],
   );
   const paginaAtual = filtrados.slice((pagina - 1) * tamanhoPagina, pagina * tamanhoPagina);
   const contagem = (etapas: string[]) => abertos.filter((p) => etapas.includes(p.logistica.etapa)).length;
@@ -86,18 +94,24 @@ export default function PainelSeparacaoFila() {
         <p className="pvendas-lead">Confira os itens, imprima a etiqueta da sacola e acompanhe o pedido até a entrega ou retirada. Os mais antigos ficam primeiro.</p>
       </div>
       <div className="fila-acoes-cabeca">
-        <a className="pvendas-atualizar fila-link-entregas" href="/interno/entregas">Ir para Entregas →</a>
-        <button className="pvendas-atualizar" type="button" onClick={() => void carregar()} disabled={carregando}>Atualizar fila</button>
+        {pedidoDireto
+          ? <a className="pvendas-atualizar fila-link-entregas" href="/interno/separacao">Abrir fila completa</a>
+          : <a className="pvendas-atualizar fila-link-entregas" href="/interno/entregas">Ir para Entregas →</a>}
+        {!linkInvalido && <button className="pvendas-atualizar" type="button" onClick={() => void carregar()} disabled={carregando}>{pedidoDireto ? "Atualizar pedido" : "Atualizar fila"}</button>}
       </div>
     </header>
     {erro ? <p className="pvendas-erro" role="alert">{erro}</p> : null}
-    <section className="pvendas-indicadores" aria-label="Resumo da operação">
+    {!pedidoDireto && <section className="pvendas-indicadores" aria-label="Resumo da operação">
       <article><span>Aguardando entrega ou retirada</span><strong>{abertos.length}</strong><small>mais antigos aparecem primeiro</small></article>
       <article><span>Aguardando separação</span><strong>{contagem(["pendente"])}</strong><small>mais antigos aparecem primeiro</small></article>
       <article><span>Precisam de retorno</span><strong>{contagem(["aguardando_cliente"])}</strong><small>há item em falta aguardando cliente</small></article>
       <article><span>Prontos p/ despacho</span><strong>{contagem(["pronto"])}</strong><small>aguardando motoboy ou balcão</small></article>
-    </section>
+    </section>}
     <section className="pvendas-lista" aria-labelledby="fila-separacao-titulo">
+      {pedidoDireto ? <div className="pvendas-filtros">
+        <h2 id="fila-separacao-titulo">Pedido vinculado no CRM</h2>
+        <p>A conversa fica na aba anterior. Registre a decisão nos itens e salve a separação aqui.</p>
+      </div> : <>
       <div className="pvendas-filtros">
         <h2 id="fila-separacao-titulo">Fila de trabalho</h2>
         <label className="pvendas-busca"><span className="pvendas-sr">Buscar por código ou produto</span><input type="search" value={busca} onChange={(event) => { setBusca(event.target.value); setPagina(1); }} placeholder="Código ou produto" /></label>
@@ -135,7 +149,11 @@ export default function PainelSeparacaoFila() {
           </button>
         ))}
       </div>
-      {carregando ? <p className="pvendas-vazio">Carregando pedidos…</p> : filtrados.length === 0 ? (
+      </>}
+      {linkInvalido ? <p className="pvendas-vazio" role="status">Link de pedido inválido.</p>
+        : carregando ? <p className="pvendas-vazio">{pedidoDireto ? "Carregando pedido…" : "Carregando pedidos…"}</p>
+        : pedidoDireto && filtrados.length === 0 ? <p className="pvendas-vazio" role="status">{erro ? "Não foi possível abrir o pedido." : "Pedido não encontrado ou já encerrado na separação."}</p>
+        : filtrados.length === 0 ? (
         <div className="pvendas-vazio"><strong>{abertos.length ? "Nenhum pedido corresponde ao filtro." : "Nenhum pedido aguardando entrega ou retirada."}</strong><span>{abertos.length ? "Troque a etapa, o modo ou busque por outro código." : "As cestas abertas e as vendas concluídas que ainda aguardam separação aparecem nesta fila."}</span></div>
       ) : <div className="pvendas-cartoes">
         {paginaAtual.map((pedido) => {
