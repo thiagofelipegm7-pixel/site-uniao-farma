@@ -2507,6 +2507,7 @@ html body .cesta-passos li span > img { display: block; width: 2.125rem; height:
 .ticks-confianca-icone { color: #0b6b3a; font-weight: 800; }
 .ticks-confianca a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .fluxo-envio { display: grid; gap: 0.15rem; min-width: 0; }
+.fluxo-aviso-dados { margin: 0.5rem 0 0; color: #000000; font-size: 0.875rem; line-height: 1.5; }
 .fluxo-resumo .ticks-confianca { margin-top: 0.5rem; }
 /* No celular o envio fica no rodapé; no desktop, no resumo. Evita os ticks em dobro. */
 @media (max-width: 991px) {

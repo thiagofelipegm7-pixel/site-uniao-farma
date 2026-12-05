@@ -230,3 +230,1072 @@
   .pedido-separacao-controles button,
   .pedido-etiqueta-imprimir { width: 100%; }
 }
+
+/* Dados do cliente no topo do cartão da fila: letra maior que o resto, preto sobre branco, sem linha (CLAUDE.md, CORES.md). */
+.pvenda-cliente { display: grid; gap: 0.25rem; margin: 0.75rem 0; padding: 0.75rem 1rem; border-radius: 12px; background: #ffffff; box-shadow: none; }
+.pvenda-cliente > div { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); align-items: center; gap: 0.75rem; min-height: 2rem; }
+.pvenda-cliente dt { color: #000000; font-size: 0.8125rem; font-weight: 400; }
+.pvenda-cliente dd { margin: 0; min-width: 0; color: #000000; font-size: 1rem; font-weight: 500; overflow-wrap: anywhere; }
+.pvenda-cliente dd a { display: inline-flex; align-items: center; min-height: 3rem; color: #000000; text-decoration: underline; text-underline-offset: 0.2em; }
+@media (max-width: 700px) { .pvenda-cliente > div { grid-template-columns: minmax(0, 1fr); gap: 0; } }
+
+/* Produtos no topo do cartão, com o mesmo destaque dos dados do cliente. */
+.pvenda-itens-destaque { margin: 0.75rem 0; padding: 0.75rem 1rem; border-radius: 12px; background: #ffffff; box-shadow: none; }
+.pvenda-itens-destaque li { display: flex; justify-content: space-between; align-items: baseline; gap: 0.75rem; font-size: 1rem; font-weight: 500; }
+.pvenda-itens-destaque li > b { flex: none; font-weight: 500; white-space: nowrap; }
+.pvenda-total { display: flex; justify-content: space-between; align-items: baseline; gap: 0.75rem; margin: 0 0 0.75rem; padding: 0 1rem; color: #000000; font-size: 1rem; }
+.pvenda-total strong { font-size: 1.125rem; font-weight: 500; white-space: nowrap; }
+/* Valores: produtos, taxa de entrega, total a receber e troco. */
+.pvenda-valores { display: grid; gap: 0.25rem; margin: 0 0 0.75rem; padding: 0 1rem; }
+.pvenda-valores .pvenda-total { margin: 0.25rem 0 0; padding: 0; }
+.pvenda-valor-linha { display: flex; justify-content: space-between; gap: 0.75rem; margin: 0; color: #000000; font-size: 0.9375rem; }
+.pvenda-valor-linha span:last-child { white-space: nowrap; }
+.pvenda-troco { display: flex; justify-content: space-between; align-items: baseline; gap: 0.75rem; margin: 0.25rem 0 0; padding: 0.5rem 0.75rem; border-radius: 8px; background: #FFE600; color: #000000; font-size: 1rem; }
+.pvenda-troco strong { font-size: 1.125rem; font-weight: 700; white-space: nowrap; }
+/* Código de barras de cada produto, com botão de copiar ao lado. */
+.pvenda-item-texto { display: grid; gap: 0.25rem; min-width: 0; }
+.pvenda-ean-linha { display: flex; flex-wrap: nowrap; align-items: center; gap: 0.5rem; }
+/* Código de barras em destaque: bloco branco com sombra suave, código em negrito e espaçado; botão Copiar com ícone, mesma altura. */
+.pvenda-ean { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; min-height: 3rem; padding: 0; color: #000000; }
+.pvenda-ean-rotulo { font-size: 0.9375rem; font-weight: 400; line-height: 1; }
+.pvenda-ean-codigo { font-size: 0.9375rem; font-weight: 500; line-height: 1; letter-spacing: 0.04em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.pvenda-item-texto > .pvenda-ean-linha { align-items: stretch; }
+html body .pvenda-card .pvenda-copiar-ean.pvenda-copiar-ean { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; min-height: 3rem; min-width: 7.5rem; padding: 0 1rem; border: 2px solid #000000; border-radius: 8px; background: #ffffff !important; color: #000000 !important; font: inherit; font-size: 0.875rem !important; font-weight: 500; line-height: 1; cursor: pointer; box-shadow: none; }
+html body .pvenda-card .pvenda-copiar-ean.pvenda-copiar-ean:hover { background: #000000 !important; color: #ffffff !important; }
+html body .pvenda-card .pvenda-copiar-ean.pvenda-copiar-ean:focus-visible { outline: 3px solid #000000; outline-offset: 2px; }
+@media print { .pvenda-copiar-ean { display: none !important; } }
+.pvenda-itens-destaque li:has(> .pvenda-separado) { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; }
+.pvenda-separado { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 3rem; min-width: 3rem; padding: 0 0.25rem 0 0; cursor: pointer; font-size: 0.9375rem; font-weight: 500; color: #000000; }
+.pvenda-separado input { width: 1.5rem; height: 1.5rem; margin: 0; accent-color: #000000; cursor: pointer; }
+.pvenda-progresso { margin: 0 0 0.25rem; font-size: 0.9375rem; font-weight: 500; color: #000000; }
+
+/* Botão de imprimir a ordem: pílula preta com texto branco (CLAUDE.md, botão principal), no fim do cartão, alvo de 48 px, sem sombra. Seletor duplicado vence o button { color:#000 } do a11y.css. */
+/* Barra de ações logo abaixo do cabeçalho do cartão (Impressão e Concluído), sem precisar descer até o fim. Sombra preta suave, sem linha. */
+.pvenda-imprimir-linha { position: relative; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.5rem; min-height: 0; margin: 0.5rem -1rem 0.25rem; padding: 0.5rem 1rem; background: #ffffff; box-shadow: 0 6px 14px rgba(0, 0, 0, 0.08); border-radius: 12px; }
+/* Concluído: botão secundário (branco, contorno preto 2 px, COR-37). Alvo de 48 px. */
+html body .pvenda-card .pvenda-concluir.pvenda-concluir { flex: none; min-width: 9rem; min-height: 3rem; padding: 0 1.5rem; border: 2px solid #000000; border-radius: 999px; background: #ffffff !important; color: #000000 !important; font: inherit; font-size: 0.9375rem; font-weight: 500; line-height: 1; text-align: center; cursor: pointer; box-shadow: none; }
+html body .pvenda-card .pvenda-concluir.pvenda-concluir:disabled { cursor: progress; }
+/* X de cancelar, no canto superior direito do cartão: círculo branco, contorno preto 2 px, alvo de 48 px. */
+html body .pvenda-card .pvenda-cancelar.pvenda-cancelar { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 3rem; height: 3rem; min-width: 3rem; padding: 0; border: 2px solid #B3261E; border-radius: 50%; background: #B3261E !important; color: #ffffff !important; font: inherit; font-size: 1.5rem; font-weight: 500; line-height: 1; cursor: pointer; box-shadow: none; }
+html body .pvenda-card .pvenda-cancelar.pvenda-cancelar:hover { background: #B3261E !important; color: #ffffff !important; }
+html body .pvenda-card .pvenda-cancelar.pvenda-cancelar:focus-visible { outline: 3px solid #000000; outline-offset: 2px; }
+html body .pvenda-card .pvenda-cancelar.pvenda-cancelar:disabled { cursor: progress; }
+@media print { .pvenda-card--imprimir .pvenda-cancelar { display: none !important; } }
+
+/* Aviso de cancelamento: faixa amarela com texto preto (COR-19, 16,57:1), ações em botões de alvo 48 px. "Não, voltar" é o botão preto e recebe o foco. */
+/* Pop-up centralizado na tela: fundo escurecido, caixa amarela, cabe na tela inteira e rola se o texto crescer. */
+/* Pix em entrega: o motoboy não cobra. "Só entregar" aparece na mesma linha do pagamento, também na impressão. */
+.pvenda-so-entregar { font-weight: 700; color: #000000; }
+.pvenda-modal-fundo { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: max(16px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) max(16px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); background: rgba(0, 0, 0, 0.6); }
+.pvenda-modal { box-sizing: border-box; width: min(28rem, 100%); max-height: 100%; overflow: auto; display: grid; gap: 1rem; padding: 1.5rem; border-radius: 16px; background: #FFE600; color: #000000; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.25); }
+.pvenda-modal h2 { margin: 0; color: #000000; font-size: 1.25rem; font-weight: 500; line-height: 1.3; text-wrap: balance; }
+.pvenda-modal p { margin: 0; color: #000000; font-size: 1rem; line-height: 1.5; }
+.pvenda-confirmar-acoes { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.5rem; }
+@media (max-width: 480px) { .pvenda-confirmar-acoes > button { flex: 1 1 100%; } }
+html body .pvenda-modal .pvenda-confirmar-nao.pvenda-confirmar-nao { min-height: 3rem; padding: 0 1.25rem; border: 0; border-radius: 999px; background: #000000 !important; color: #ffffff !important; font: inherit; font-size: 0.9375rem; font-weight: 500; line-height: 1; cursor: pointer; box-shadow: none; }
+html body .pvenda-modal .pvenda-confirmar-sim.pvenda-confirmar-sim { min-height: 3rem; padding: 0 1.25rem; border: 2px solid #000000; border-radius: 999px; background: #ffffff !important; color: #000000 !important; font: inherit; font-size: 0.9375rem; font-weight: 500; line-height: 1; cursor: pointer; box-shadow: none; }
+html body .pvenda-modal .pvenda-confirmar-sim.pvenda-confirmar-sim:disabled { cursor: progress; }
+html body .pvenda-modal .pvenda-confirmar-nao.pvenda-confirmar-nao:focus-visible, html body .pvenda-modal .pvenda-confirmar-sim.pvenda-confirmar-sim:focus-visible { outline: 3px solid #000000; outline-offset: 2px; }
+html body .pvenda-card .pvenda-concluir.pvenda-concluir:hover { text-decoration: underline; text-underline-offset: 0.2em; }
+@media print { .pvenda-card--imprimir .pvenda-concluir { display: none !important; } }
+html body .pvenda-card .pvenda-imprimir.pvenda-imprimir { flex: none; min-width: 9rem; min-height: 3rem; padding: 0 1.5rem; border: 0; border-radius: 999px; background: #000000 !important; color: #ffffff !important; font: inherit; font-size: 0.9375rem; font-weight: 500; line-height: 1; text-align: center; cursor: pointer; box-shadow: none; }
+html body .pvenda-card .pvenda-imprimir.pvenda-imprimir:hover { text-decoration: underline; text-underline-offset: 0.2em; }
+
+/* Impressão: só o cartão escolhido, em página própria, sem botões e sem sombra. */
+@media print {
+  body * { visibility: hidden !important; }
+  .pvenda-card--imprimir, .pvenda-card--imprimir * { visibility: visible !important; }
+  .pvenda-card--imprimir { position: absolute; top: 0; left: 0; width: 100%; margin: 0; box-shadow: none !important; background: #ffffff !important; }
+  .pvenda-card--imprimir .pvenda-imprimir { display: none !important; }
+}
+
+/* --- Layout guiado "Dia 1 / estilo iFood Gestor" — paleta limpa, calma e profissional --- */
+.sep-pagina {
+  padding-top: 1rem;
+  padding-bottom: 1.5rem;
+  color: #0f172a;
+}
+
+.sep-topo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+.sep-topo-esq {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.875rem;
+}
+.sep-topo h1 {
+  margin: 0;
+  font-size: 1.375rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: #0f172a;
+}
+.sep-abas-principais,
+.sep-topo-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+/* Chips do topo: limpos, borda sutil, ativo em slate escuro */
+html body .sep-pagina .fila-chip.fila-chip {
+  min-height: 2.75rem;
+  padding: 0 1rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 999px;
+  background: #ffffff !important;
+  color: #334155 !important;
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+html body .sep-pagina .fila-chip.fila-chip:hover {
+  background: #f8fafc !important;
+  border-color: #94a3b8;
+  color: #0f172a !important;
+  text-decoration: none;
+}
+html body .sep-pagina .fila-chip.fila-chip.is-ativo {
+  border-color: #0f172a;
+  background: #0f172a !important;
+  color: #ffffff !important;
+}
+
+.sep-ajustes-painel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+  margin-bottom: 1rem;
+  padding: 0.875rem 1rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  background: #ffffff;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
+}
+.fila-atendente-campo {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: #334155;
+}
+.fila-atendente-campo input {
+  box-sizing: border-box;
+  width: 10rem;
+  min-height: 2.75rem;
+  padding: 0 0.75rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  background: #f8fafc;
+  color: #0f172a;
+  font: inherit;
+  font-size: 0.875rem;
+}
+.fila-atendente-campo input:focus {
+  outline: none;
+  background: #ffffff;
+  border-color: #0f172a;
+  box-shadow: 0 0 0 3px rgba(15, 23, 42, 0.10);
+}
+
+/* Split-view travado na viewport (desktop >= 960px) + navegação lista/detalhe no celular */
+.sep-shell {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+.sep-fila-col {
+  display: grid;
+  gap: 0.65rem;
+  padding: 0.875rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+}
+.sep-foco-col {
+  display: none;
+  min-width: 0;
+}
+.sep-shell.is-detalhe-mobile .sep-fila-col {
+  display: none;
+}
+.sep-shell.is-detalhe-mobile .sep-foco-col {
+  display: block;
+}
+html body .sep-detalhe-card .sep-voltar-mobile.sep-voltar-mobile {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  margin-bottom: 0.5rem;
+  padding: 0 1rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 999px;
+  background: #f8fafc !important;
+  color: #0f172a !important;
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+@media (min-width: 960px) {
+  .sep-shell {
+    grid-template-columns: minmax(19rem, 22rem) minmax(0, 1fr);
+  }
+  .sep-shell.is-detalhe-mobile .sep-fila-col {
+    display: grid;
+  }
+  .sep-foco-col {
+    display: block;
+    position: sticky;
+    top: 1rem;
+  }
+  html body .sep-detalhe-card .sep-voltar-mobile.sep-voltar-mobile {
+    display: none;
+  }
+  .sep-fila-lista {
+    max-height: calc(100vh - 14.5rem);
+    overflow-y: auto;
+    padding-right: 0.25rem;
+  }
+}
+
+.sep-busca-campo input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0 0.875rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  background: #f8fafc;
+  color: #0f172a;
+  font: inherit;
+  font-size: 0.875rem;
+}
+.sep-busca-campo input:focus {
+  outline: none;
+  background: #ffffff;
+  border-color: #0f172a;
+  box-shadow: 0 0 0 3px rgba(15, 23, 42, 0.10);
+}
+
+.sep-filtros-rapidos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+html body .sep-filtros-rapidos .sep-filtro-pill.sep-filtro-pill {
+  min-height: 2.25rem;
+  padding: 0 0.7rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 999px;
+  background: #f8fafc !important;
+  color: #475569 !important;
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: none;
+}
+html body .sep-filtros-rapidos .sep-filtro-pill.sep-filtro-pill:hover {
+  background: #f1f5f9 !important;
+  color: #0f172a !important;
+}
+html body .sep-filtros-rapidos .sep-filtro-pill.sep-filtro-atraso.sep-filtro-atraso {
+  border-color: #fde68a;
+  background: #fffbeb !important;
+  color: #92400e !important;
+}
+html body .sep-filtros-rapidos .sep-filtro-pill.is-ativo.is-ativo {
+  border-color: #0f172a;
+  background: #0f172a !important;
+  color: #ffffff !important;
+}
+
+/* Badges SLA suaves e modernos */
+.sep-pagina .pvenda-sla {
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  background: #f1f5f9;
+  color: #475569;
+  box-shadow: none;
+}
+.sep-pagina .pvenda-sla-atencao {
+  background: #fffbeb;
+  color: #b45309;
+  border: 1px solid #fde68a;
+}
+.sep-pagina .pvenda-sla-atrasado {
+  background: #fef2f2;
+  color: #b91c1c;
+  border: 1px solid #fecaca;
+  border-left: 3px solid #dc2626;
+}
+
+.sep-fila-lista {
+  list-style: none;
+  margin: 0;
+  padding: 0.1rem 0;
+  display: grid;
+  gap: 0.45rem;
+}
+html body .sep-fila-lista .fila-item-compacto.fila-item-compacto {
+  display: grid;
+  gap: 0.3rem;
+  width: 100%;
+  min-height: 3.75rem;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #ffffff !important;
+  color: #0f172a !important;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  box-shadow: none;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+html body .sep-fila-lista .fila-item-compacto.fila-item-compacto:hover {
+  background: #f8fafc !important;
+  border-color: #cbd5e1;
+}
+html body .sep-fila-lista .fila-item-compacto.is-selecionado.is-selecionado {
+  border-color: #0f766e;
+  border-left: 4px solid #0f766e;
+  background: #f0fdfa !important;
+  color: #0f172a !important;
+}
+.fila-item-linha1,
+.fila-item-linha2 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem;
+}
+.fila-item-linha1 strong {
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: #0f172a;
+}
+.sep-mini-modo {
+  padding: 0.15rem 0.5rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 999px;
+  background: #f1f5f9;
+  color: #334155;
+  font-size: 0.7rem;
+  font-weight: 600;
+}
+.sep-mini-entrega {
+  border-color: #a7f3d0;
+  background: #ecfdf5;
+  color: #065f46;
+}
+.fila-item-linha2 {
+  font-size: 0.8125rem;
+  color: #475569;
+}
+.fila-item-linha2 span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fila-item-linha2 span:last-child {
+  flex: none;
+  font-weight: 600;
+  color: #0f172a;
+  font-variant-numeric: tabular-nums;
+}
+.sep-fila-alertas {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #b45309;
+}
+
+/* Cartão do pedido em foco */
+.sep-detalhe-card {
+  display: grid;
+  gap: 1.125rem;
+  padding: 1.35rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+}
+.sep-detalhe-topo {
+  display: grid;
+  gap: 0.25rem;
+  padding-bottom: 0.875rem;
+  border-bottom: 1px solid #f1f5f9;
+}
+.sep-detalhe-titulo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+.sep-codigo-grande {
+  font-size: 1.4rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #0f172a;
+}
+.sep-detalhe-sub {
+  margin: 0;
+  font-size: 0.875rem;
+  color: #64748b;
+}
+.sep-detalhe-sub strong {
+  color: #0f172a;
+  font-weight: 600;
+}
+.pvenda-modo-selo {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.2rem 0.65rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 999px;
+  background: #f1f5f9;
+  color: #334155;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  box-shadow: none;
+}
+.pvenda-modo-casa {
+  border-color: #a7f3d0;
+  background: #ecfdf5;
+  color: #065f46;
+}
+
+.sep-alertas-barra {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+.sep-alerta-amarelo {
+  padding: 0.45rem 0.8rem;
+  border: 1px solid #fde68a;
+  border-radius: 10px;
+  background: #fffbeb;
+  color: #92400e;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.sep-alerta-erro {
+  padding: 0.45rem 0.8rem;
+  border: 1px solid #fecaca;
+  border-left: 4px solid #dc2626;
+  border-radius: 10px;
+  background: #fef2f2;
+  color: #991b1b;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+/* Lista de produtos clicável inteira */
+.sep-bloco-itens {
+  display: grid;
+  gap: 0.65rem;
+}
+.sep-bloco-cabeca {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.sep-bloco-cabeca h2 {
+  margin: 0;
+  font-size: 0.95rem !important;
+  font-weight: 600 !important;
+  color: #0f172a !important;
+}
+.sep-progresso-pill {
+  padding: 0.25rem 0.7rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 999px;
+  background: #f8fafc;
+  color: #334155;
+  font-size: 0.8rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.sep-scanner-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.sep-scanner-label {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+.sep-scanner-label input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0 0.875rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  background: #f8fafc;
+  color: #0f172a;
+  font: inherit;
+  font-size: 0.875rem;
+}
+.sep-scanner-label input:focus {
+  outline: none;
+  background: #ffffff;
+  border-color: #0f172a;
+  box-shadow: 0 0 0 3px rgba(15, 23, 42, 0.10);
+}
+html body .sep-detalhe-card .sep-scanner-ok-btn.sep-scanner-ok-btn {
+  min-height: 2.75rem;
+  padding: 0 1rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  background: #ffffff !important;
+  color: #0f172a !important;
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+html body .sep-detalhe-card .sep-scanner-ok-btn.sep-scanner-ok-btn:hover {
+  background: #f8fafc !important;
+  border-color: #94a3b8;
+}
+
+.pvenda-scanner-ok,
+.pvenda-scanner-erro {
+  margin: 0;
+  padding: 0.55rem 0.85rem;
+  border-radius: 10px;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.pvenda-scanner-ok {
+  border: 1px solid #bbf7d0;
+  background: #f0fdf4;
+  color: #166534;
+}
+.pvenda-scanner-erro {
+  border: 1px solid #fecaca;
+  border-left: 4px solid #dc2626;
+  background: #fef2f2;
+  color: #991b1b;
+}
+
+.sep-itens-lista {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+.sep-item {
+  display: grid;
+  gap: 0.1rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #ffffff;
+  padding: 0.2rem;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+.sep-item:hover {
+  border-color: #cbd5e1;
+}
+.sep-item.is-separado {
+  border-color: #bbf7d0;
+  background: #f0fdf4;
+}
+html body .sep-detalhe-card .sep-item-botao.sep-item-botao,
+html body .sep-lote-painel .sep-item-botao.sep-item-botao {
+  display: grid;
+  grid-template-columns: 1.75rem 3rem auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.65rem;
+  width: 100%;
+  min-height: 3.5rem;
+  padding: 0.55rem 0.75rem;
+  border: 0;
+  border-radius: 10px;
+  background: transparent !important;
+  color: #0f172a !important;
+  text-align: left;
+  font: inherit;
+  font-size: 0.95rem;
+  cursor: pointer;
+}
+.sep-item-leitura {
+  display: grid;
+  grid-template-columns: 3rem auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.6rem 0.75rem;
+  font-size: 0.95rem;
+  color: #0f172a;
+}
+.sep-item-foto {
+  display: block;
+  width: 3rem;
+  height: 3rem;
+  object-fit: contain;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #ffffff;
+  padding: 0.15rem;
+  box-sizing: border-box;
+}
+.sep-item-sem-foto {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 3rem;
+  height: 3rem;
+  border: 1px dashed #cbd5e1;
+  border-radius: 8px;
+  background: #f8fafc;
+  color: #64748b;
+  font-size: 0.68rem;
+  font-weight: 600;
+}
+.sep-check-icone {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 1.5px solid #94a3b8;
+  border-radius: 6px;
+  background: #ffffff;
+  color: #ffffff;
+  font-size: 0.95rem;
+  font-weight: 700;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+.sep-item.is-separado .sep-check-icone {
+  border-color: #15803d;
+  background: #15803d;
+  color: #ffffff;
+}
+.sep-item-qtd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2rem;
+  padding: 0.15rem 0.45rem;
+  border-radius: 6px;
+  background: #f1f5f9;
+  color: #334155;
+  font-size: 0.85rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.sep-item-qtd-multi {
+  background: #0f172a;
+  color: #ffffff;
+}
+.sep-item-nome {
+  min-width: 0;
+  font-weight: 500;
+  color: #0f172a;
+  overflow-wrap: anywhere;
+}
+.sep-item.is-separado .sep-item-nome {
+  color: #64748b;
+  text-decoration: line-through;
+}
+.sep-item-preco {
+  white-space: nowrap;
+  font-weight: 600;
+  color: #334155;
+  font-variant-numeric: tabular-nums;
+}
+.sep-item-extras {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  padding: 0 0.75rem 0.35rem 3.1rem;
+  font-size: 0.78rem;
+  color: #64748b;
+}
+.sep-ean-texto {
+  font-variant-numeric: tabular-nums;
+}
+.sep-ean-texto strong {
+  color: #334155;
+  font-weight: 600;
+}
+html body .sep-detalhe-card .sep-link-discreto.sep-link-discreto {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2rem;
+  padding: 0 0.25rem;
+  border: 0;
+  background: transparent !important;
+  color: #0f766e !important;
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+html body .sep-detalhe-card .sep-link-discreto.sep-link-discreto:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+/* Bloco 3: Ação principal óbvia */
+.sep-acoes-principais {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+}
+html body .sep-detalhe-card .sep-btn-principal.sep-btn-principal {
+  flex: 1 1 16rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 3.25rem;
+  padding: 0 1.5rem;
+  border: 0;
+  border-radius: 12px;
+  background: #0f172a !important;
+  color: #ffffff !important;
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.16);
+  transition: background-color 140ms ease;
+}
+html body .sep-detalhe-card .sep-btn-principal.sep-btn-principal:hover {
+  background: #1e293b !important;
+}
+html body .sep-detalhe-card .sep-btn-secundario.sep-btn-secundario {
+  flex: 0 1 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 3.25rem;
+  padding: 0 1.15rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 12px;
+  background: #ffffff !important;
+  color: #0f172a !important;
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+html body .sep-detalhe-card .sep-btn-secundario.sep-btn-secundario:hover {
+  background: #f8fafc !important;
+  border-color: #94a3b8;
+}
+.sep-historico-status {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #475569;
+}
+
+/* Bloco 4: Cliente + rodapé discreto de cancelamento */
+.sep-bloco-cliente {
+  display: grid;
+  gap: 0.65rem;
+  padding-top: 0.875rem;
+  border-top: 1px solid #f1f5f9;
+}
+.sep-bloco-cliente .pvenda-valores {
+  margin: 0;
+  padding: 0;
+}
+.sep-bloco-cliente .pvenda-valor-linha {
+  color: #475569;
+  font-size: 0.875rem;
+}
+.sep-bloco-cliente .pvenda-total {
+  color: #0f172a;
+}
+.sep-bloco-cliente .pvenda-total strong {
+  font-weight: 700;
+}
+.sep-bloco-cliente .pvenda-cliente {
+  margin: 0;
+  padding: 0.85rem 1rem;
+  border: 1px solid #f1f5f9;
+  border-radius: 12px;
+  background: #f8fafc;
+}
+.sep-bloco-cliente .pvenda-cliente dt {
+  color: #64748b;
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+.sep-bloco-cliente .pvenda-cliente dd {
+  color: #0f172a;
+  font-size: 0.9375rem;
+  font-weight: 500;
+}
+.pvenda-cliente-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+html body .sep-detalhe-card .pvenda-mini-btn.pvenda-mini-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.25rem;
+  padding: 0 0.75rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: #ffffff !important;
+  color: #0f172a !important;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+html body .sep-detalhe-card .pvenda-mini-btn.pvenda-mini-btn:hover {
+  background: #f1f5f9 !important;
+  border-color: #94a3b8;
+}
+.sep-rodape-risco {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 0.25rem;
+}
+html body .sep-detalhe-card .sep-btn-cancelar-texto.sep-btn-cancelar-texto {
+  min-height: 2.5rem;
+  padding: 0 0.9rem;
+  border: 1px solid #fecaca;
+  border-radius: 10px;
+  background: #ffffff !important;
+  color: #b91c1c !important;
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+html body .sep-detalhe-card .sep-btn-cancelar-texto.sep-btn-cancelar-texto:hover {
+  background: #fef2f2 !important;
+  border-color: #f87171;
+}
+
+/* Modais limpos (branco sobre backdrop escuro, sem caixa amarelo neon) */
+.sep-pagina .pvenda-modal {
+  background: #ffffff;
+  color: #0f172a;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.22);
+}
+.sep-pagina .pvenda-modal h2 {
+  color: #0f172a;
+  font-weight: 600;
+}
+.sep-pagina .pvenda-modal p {
+  color: #475569;
+}
+html body .sep-pagina .pvenda-modal .pvenda-confirmar-nao.pvenda-confirmar-nao {
+  background: #0f172a !important;
+  color: #ffffff !important;
+  border-radius: 10px;
+}
+html body .sep-pagina .pvenda-modal .pvenda-confirmar-sim.pvenda-confirmar-sim {
+  border: 1px solid #fecaca;
+  background: #fef2f2 !important;
+  color: #b91c1c !important;
+  border-radius: 10px;
+}
+
+/* Lista de prateleira (pegar em lote) */
+.sep-lote-painel {
+  display: grid;
+  gap: 1rem;
+  padding: 1.25rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+}
+.sep-lote-topo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-bottom: 0.875rem;
+  border-bottom: 1px solid #f1f5f9;
+}
+.sep-lote-topo h2 {
+  margin: 0 0 0.2rem;
+  font-size: 1.125rem !important;
+  font-weight: 600 !important;
+  color: #0f172a !important;
+}
+.sep-lote-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.sep-lote-pedidos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+html body .sep-lote-painel .sep-lote-pedido-chip.sep-lote-pedido-chip {
+  min-height: 2rem;
+  padding: 0 0.6rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 999px;
+  background: #f8fafc !important;
+  color: #0f172a !important;
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+html body .sep-lote-painel .sep-lote-pedido-chip.sep-lote-pedido-chip:hover {
+  background: #f0fdfa !important;
+  border-color: #0f766e;
+  color: #0f766e !important;
+}
+html body .sep-lote-painel .sep-btn-secundario.sep-btn-secundario {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.75rem;
+  padding: 0 1rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  background: #ffffff !important;
+  color: #0f172a !important;
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+html body .sep-lote-painel .sep-btn-secundario.sep-btn-secundario:hover {
+  background: #f8fafc !important;
+  border-color: #94a3b8;
+}
+
+/* Setores da lista de prateleira e botão de dar baixa */
+.sep-lote-setores {
+  display: grid;
+  gap: 1.25rem;
+}
+.sep-lote-setor {
+  display: grid;
+  gap: 0.5rem;
+}
+.sep-lote-setor-titulo {
+  margin: 0;
+  padding: 0.35rem 0.65rem;
+  border-radius: 8px;
+  background: #f1f5f9;
+  color: #0f172a;
+  font-size: 0.85rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+.sep-lote-setor-titulo span {
+  color: #64748b;
+  font-weight: 500;
+}
+html body .sep-lote-painel .sep-lote-baixa-btn.sep-lote-baixa-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.75rem;
+  padding: 0 1.25rem;
+  border: 0;
+  border-radius: 10px;
+  background: #0f172a !important;
+  color: #ffffff !important;
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.16);
+}
+html body .sep-lote-painel .sep-lote-baixa-btn.sep-lote-baixa-btn:hover {
+  background: #1e293b !important;
+}
+
+/* Estado Em falta / Aguardando cliente */
+.sep-item.is-falta {
+  border-color: #fde68a;
+  background: #fffbeb;
+}
+.sep-tag-falta {
+  display: inline-block;
+  margin-left: 0.45rem;
+  padding: 0.1rem 0.45rem;
+  border: 1px solid #fde68a;
+  border-radius: 999px;
+  background: #fef3c7;
+  color: #92400e;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+html body .sep-detalhe-card .sep-link-falta.sep-link-falta {
+  color: #b45309 !important;
+}
+html body .sep-pagina .fila-chip.sep-chip-alerta.sep-chip-alerta {
+  border-color: #fde68a;
+  background: #fffbeb !important;
+  color: #92400e !important;
+}
+html body .sep-pagina .fila-chip.sep-chip-alerta.is-ativo.is-ativo {
+  border-color: #0f172a;
+  background: #0f172a !important;
+  color: #ffffff !important;
+}
+
+/* Zoom na foto do produto (Lightbox limpo) */
+.sep-foto-clicavel {
+  cursor: zoom-in;
+  transition: transform 140ms ease, border-color 140ms ease;
+}
+.sep-foto-clicavel:hover {
+  transform: scale(1.06);
+  border-color: #0f766e;
+}
+.sep-foto-modal {
+  text-align: center;
+  width: min(26rem, 100%);
+}
+.sep-foto-modal-img {
+  display: block;
+  width: 100%;
+  max-height: 22rem;
+  object-fit: contain;
+  border-radius: 12px;
+  background: #ffffff;
+}

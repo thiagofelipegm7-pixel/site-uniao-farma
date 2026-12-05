@@ -20,6 +20,11 @@ export type DadosEtiquetaSacola = {
   criadoEm: string;
   totalCentavos: number;
   responsavel?: string;
+  cliente?: {
+    nome?: string | null;
+    endereco?: string | null;
+    telefone?: string | null;
+  };
   itens: Array<{
     nome: string;
     quantidade: number;
@@ -125,14 +130,158 @@ export function linkRetiradaPronta(telefone: string | null, dados: { codigo: str
   return digitos ? `https://wa.me/${digitos}?text=${msg}` : `https://wa.me/?text=${msg}`;
 }
 
-/** Filtra a fila de expedição por etapa, modo (entrega/retirada) e termo de busca. */
+/** Gera link direto para o WhatsApp do cliente, ou null se não houver telefone válido. */
+export function linkWhatsappCliente(telefone: string | null | undefined): string | null {
+  const digitos = telefone ? normalizarTelefone(telefone) : null;
+  return digitos ? `https://wa.me/${digitos}` : null;
+}
+
+/** Gera link do WhatsApp com mensagem pronta avisando item em falta e pedindo confirmação de troca. */
+export function linkItemEmFalta(
+  telefone: string | null | undefined,
+  dados: { codigo: string; unidade: string; itemNome: string; nomeCliente?: string | null },
+): string {
+  const nomeUnidade = unidadeDaRetirada(dados.unidade).shortName;
+  const saudacao = dados.nomeCliente?.trim() ? `Olá, ${dados.nomeCliente.trim()}!` : "Olá!";
+  const texto = `${saudacao} No seu pedido #${dados.codigo} da União Farma (${nomeUnidade}), o item "${dados.itemNome}" acabou no momento. Posso sugerir um substituto ou retirar este item do pedido?`;
+  const msg = encodeURIComponent(texto);
+  const digitos = telefone ? normalizarTelefone(telefone) : null;
+  return digitos ? `https://wa.me/${digitos}?text=${msg}` : `https://wa.me/?text=${msg}`;
+}
+
+/** Deduz opções padrão da etiqueta 80mm a partir do pagamento, troco e alertas do pedido. */
+export function opcoesEtiquetaDoPedido(dados: {
+  modo: "retirar" | "casa";
+  pagamento?: string | null;
+  trocoCentavos?: number | null;
+  receita?: boolean;
+  geladeira?: boolean;
+}): OpcoesEtiqueta {
+  const pg = dados.pagamento ?? "";
+  let pagamento: FormaPagamentoEtiqueta = "";
+  let maquininha = false;
+  if (/\bpix\b/i.test(pg)) {
+    pagamento = dados.modo === "casa" ? "ja_pago" : "pix_entrega";
+  } else if (/cart[aã]o|d[eé]bito|cr[eé]dito/i.test(pg)) {
+    pagamento = "maquininha";
+    maquininha = true;
+  } else if (/dinheiro/i.test(pg)) {
+    pagamento = "dinheiro";
+  }
+  const troco = Boolean(dados.trocoCentavos && dados.trocoCentavos > 0);
+  const observacao = troco && dados.trocoCentavos ? `Levar troco: ${formatarReais(dados.trocoCentavos)}` : "";
+  return {
+    maquininha,
+    troco,
+    receita: Boolean(dados.receita),
+    geladeira: Boolean(dados.geladeira),
+    observacao,
+    pagamento,
+  };
+}
+
+/** Calcula a próxima etapa válida para `/api/interno/logistica` conforme os itens separados. */
+export function proximaEtapaSeparacao(
+  etapaAtual: string,
+  itens: ReadonlyArray<{ estado: "pendente" | "separado" | "indisponivel" | "substituido" }>,
+  marcarProntoQuandoCompleto: boolean,
+): "pendente" | "separando" | "pronto" {
+  if (itens.every((item) => item.estado === "pendente")) return "pendente";
+  const completo = itens.every((item) => item.estado === "separado" || item.estado === "substituido");
+  if (completo && marcarProntoQuandoCompleto && etapaAtual !== "aguardando_cliente") return "pronto";
+  return "separando";
+}
+
+export const ORDEM_SETORES_PRATELEIRA = [
+  "Geladeira / Termolábil",
+  "Medicamentos",
+  "Perfumaria e Higiene",
+  "Infantil e Gestante",
+  "Bem Estar e Suplementos",
+  "Outros",
+] as const;
+
+export type SetorPrateleira = (typeof ORDEM_SETORES_PRATELEIRA)[number];
+
+/** Classifica um produto no setor da loja para otimizar a rota nos corredores. */
+export function setorDePrateleira(nome: string, categoria?: string): SetorPrateleira {
+  if (ehTermolabil(nome)) return "Geladeira / Termolábil";
+  const cat = (categoria ?? "").trim().toLowerCase();
+  if (cat === "medicamentos") return "Medicamentos";
+  if (cat === "infantil e gestante") return "Infantil e Gestante";
+  if (cat === "dermocosméticos" || cat === "beleza" || cat === "perfumes" || cat === "cuidado diário") return "Perfumaria e Higiene";
+  if (cat === "bem estar") return "Bem Estar e Suplementos";
+  return "Outros";
+}
+
+export type ItemPrateleira = {
+  chave: string;
+  nome: string;
+  ean?: string;
+  foto?: string;
+  setor: SetorPrateleira;
+  quantidadeTotal: number;
+  pedidos: Array<{ id: string; codigo: string; indice: number; quantidade: number }>;
+};
+
+/** Agrupa produtos ainda não separados de vários pedidos em uma única lista consolidada, ordenada por setor e volume. */
+export function agruparItensPrateleira<
+  T extends {
+    id: string;
+    codigo: string;
+    itens: ReadonlyArray<{ nome: string; quantidade: number; ean?: string; foto?: string; categoria?: string }>;
+    logistica: { itens: ReadonlyArray<{ estado: string }> };
+  },
+>(pedidos: readonly T[]): ItemPrateleira[] {
+  const mapa = new Map<string, ItemPrateleira>();
+  for (const pedido of pedidos) {
+    pedido.itens.forEach((item, indice) => {
+      const estado = pedido.logistica.itens[indice]?.estado;
+      if (estado === "separado" || estado === "substituido" || estado === "indisponivel") return;
+      const eanLimpo = item.ean?.replace(/\D/g, "") ?? "";
+      const chave = eanLimpo ? `ean:${eanLimpo}` : `nome:${normalizarChaveProduto(item.nome)}`;
+      const setor = setorDePrateleira(item.nome, item.categoria);
+      const existente = mapa.get(chave);
+      if (existente) {
+        existente.quantidadeTotal += item.quantidade;
+        if (!existente.foto && item.foto) existente.foto = item.foto;
+        if (!existente.ean && item.ean) existente.ean = item.ean;
+        if (existente.setor === "Outros" && setor !== "Outros") existente.setor = setor;
+        existente.pedidos.push({ id: pedido.id, codigo: pedido.codigo, indice, quantidade: item.quantidade });
+      } else {
+        mapa.set(chave, {
+          chave,
+          nome: item.nome,
+          ...(item.ean ? { ean: item.ean } : {}),
+          ...(item.foto ? { foto: item.foto } : {}),
+          setor,
+          quantidadeTotal: item.quantidade,
+          pedidos: [{ id: pedido.id, codigo: pedido.codigo, indice, quantidade: item.quantidade }],
+        });
+      }
+    });
+  }
+  const rank = (s: SetorPrateleira) => ORDEM_SETORES_PRATELEIRA.indexOf(s);
+  return [...mapa.values()].sort(
+    (a, b) => rank(a.setor) - rank(b.setor) || b.quantidadeTotal - a.quantidadeTotal || a.nome.localeCompare(b.nome, "pt-BR"),
+  );
+}
+
+/** Filtra a fila de expedição por etapa, modo (entrega/retirada) e termo de busca (código, produto, EAN ou cliente). */
 export function filtrarFilaExpedicao<
-  T extends { codigo: string; modo: "retirar" | "casa"; itens: Array<{ nome: string }>; logistica: { etapa: string } },
+  T extends {
+    codigo: string;
+    modo: "retirar" | "casa";
+    itens: Array<{ nome: string; ean?: string }>;
+    logistica: { etapa: string };
+    cliente?: { nome?: string | null; telefone?: string | null; endereco?: string | null };
+  },
 >(
   pedidos: readonly T[],
   filtros: { etapa: FiltroEtapaExpedicao; modo: FiltroModoExpedicao; busca: string },
 ): T[] {
   const termo = filtros.busca.trim().toLocaleLowerCase("pt-BR");
+  const termoDigitos = termo.replace(/\D/g, "");
   return pedidos.filter((p) => {
     if (filtros.etapa === "saida") {
       if (p.logistica.etapa !== "em_entrega" && p.logistica.etapa !== "aguardando_retirada") return false;
@@ -146,8 +295,19 @@ export function filtrarFilaExpedicao<
 
     if (termo) {
       const bateCodigo = p.codigo.toLocaleLowerCase("pt-BR").includes(termo);
-      const bateItem = p.itens.some((item) => item.nome.toLocaleLowerCase("pt-BR").includes(termo));
-      if (!bateCodigo && !bateItem) return false;
+      const bateItem = p.itens.some(
+        (item) =>
+          item.nome.toLocaleLowerCase("pt-BR").includes(termo) ||
+          Boolean(item.ean && (item.ean.toLowerCase().includes(termo) || (termoDigitos.length >= 4 && item.ean.includes(termoDigitos)))),
+      );
+      const bateNome = Boolean(p.cliente?.nome && p.cliente.nome.toLocaleLowerCase("pt-BR").includes(termo));
+      const bateEndereco = Boolean(p.cliente?.endereco && p.cliente.endereco.toLocaleLowerCase("pt-BR").includes(termo));
+      const telefoneDigitos = (p.cliente?.telefone ?? "").replace(/\D/g, "");
+      const bateTelefone = Boolean(
+        (p.cliente?.telefone && p.cliente.telefone.toLocaleLowerCase("pt-BR").includes(termo)) ||
+        (termoDigitos.length >= 4 && telefoneDigitos.includes(termoDigitos)),
+      );
+      if (!bateCodigo && !bateItem && !bateNome && !bateEndereco && !bateTelefone) return false;
     }
 
     return true;
@@ -197,6 +357,13 @@ export function gerarHtmlEtiquetaSacola(dados: DadosEtiquetaSacola): string {
     : `<span class="flag">[ ] Maquininha</span><span class="flag">[ ] Troco</span><span class="flag">[ ] Recolher receita</span><span class="flag">[ ] Geladeira</span>`;
 
   const obs = dados.opcoes.observacao.trim().slice(0, 160);
+  const clienteNome = dados.cliente?.nome?.trim() ?? "";
+  const clienteEndereco = dados.cliente?.endereco?.trim() ?? "";
+  const clienteTelefone = dados.cliente?.telefone?.trim() ?? "";
+  const blocoCliente =
+    clienteNome || clienteEndereco || clienteTelefone
+      ? `<section class="cliente">${clienteNome ? `<div><strong>${escaparHtml(clienteNome)}</strong></div>` : ""}${clienteTelefone ? `<div>${escaparHtml(clienteTelefone)}</div>` : ""}${clienteEndereco ? `<div>${escaparHtml(clienteEndereco)}</div>` : ""}</section>`
+      : "";
   const linhasItens = dados.itens
     .map((item) => {
       const nota = item.nota?.trim() ? ` (${escaparHtml(item.nota.trim())})` : "";
@@ -240,6 +407,7 @@ export function gerarHtmlEtiquetaSacola(dados: DadosEtiquetaSacola): string {
     .nota { font-size: 10px; font-weight: 700; margin-left: 14px; }
     .resumo { display: flex; justify-content: space-between; font-size: 13px; font-weight: 800; margin: 6px 0; }
     .resp { font-size: 11px; margin-bottom: 6px; }
+    .cliente { margin: 6px 0; padding: 5px; border: 1px solid #000; font-size: 11px; line-height: 1.35; word-break: break-word; }
     .flags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; padding-top: 6px; border-top: 1px solid #000; }
     .flag { font-size: 10px; font-weight: 700; border: 1px solid #000; padding: 2px 5px; border-radius: 3px; }
     .flag.ativa { background: #000; color: #fff; }
@@ -256,6 +424,7 @@ export function gerarHtmlEtiquetaSacola(dados: DadosEtiquetaSacola): string {
     <span class="codigo">#${escaparHtml(dados.codigo)}</span>
     <span class="modo">${modoRotulo}</span>
   </section>
+  ${blocoCliente}
   <ul class="itens">${linhasItens}</ul>
   <div class="resumo">
     <span>TOTAL</span>

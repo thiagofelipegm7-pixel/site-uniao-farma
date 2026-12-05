@@ -10,6 +10,8 @@ import { marcarCestaConvertida } from "../../cesta-esquecida";
 import { gravarConsentimentoAvaliacao, validarConsentimentoAvaliacao } from "../../avaliacao-google";
 import { gravarConsentimento, validarLembrete } from "../../recompra";
 import { garantirColunasRetirada, telefoneDoAviso } from "../../retirada";
+import { validarCliente } from "../../cliente-pedido";
+import { eanDoSlug, taxaEntregaDoBairro } from "../../pedido-extras";
 
 export const dynamic = "force-dynamic";
 
@@ -17,7 +19,7 @@ const SEM_CACHE = { "cache-control": "no-store" };
 const UNIDADES = new Set(["fatima", "nacoes", "itacolomi"]);
 const MODOS = new Set(["retirar", "casa"]);
 
-type ItemEntrada = { nome?: unknown; quantidade?: unknown; precoCentavos?: unknown };
+type ItemEntrada = { nome?: unknown; quantidade?: unknown; precoCentavos?: unknown; slug?: unknown };
 type Entrada = {
   requestId?: unknown;
   codigo?: unknown;
@@ -32,6 +34,8 @@ type Entrada = {
   avisoTelefone?: unknown;
   /** A cesta tem item com receita: o aviso de pronto lembra de trazer a receita. */
   comReceita?: unknown;
+  /** O que o cliente digitou na cesta: { nome, rua, bairro, telefone, pagamento, trocoCentavos }. Tudo opcional; ver cliente-pedido.ts. */
+  cliente?: unknown;
 };
 type Banco = {
   exec(sql: string): Promise<unknown>;
@@ -44,9 +48,10 @@ async function prepararTabela(db: Banco) {
 }
 
 /**
- * Grava só um resumo da cesta quando o cliente abre o WhatsApp. Sem nome, telefone, endereço ou pagamento, a não ser que o
- * cliente tenha marcado a caixa de lembrete de recompra: aí nome e celular vão para recompra_contato, com o texto e a hora do
- * consentimento (LGPD), e somem em 90 dias ou quando ele pede para sair.
+ * Grava um resumo da cesta quando o cliente abre o WhatsApp, com o nome, o endereço (só em entrega), o celular (opcional) e a
+ * forma de pagamento que ele digitou na cesta, para a equipe separar e entregar (cliente-pedido.ts). Esses dados são apagados
+ * quando o pedido é concluído ou cancelado e em 90 dias. Se o cliente marcou a caixa de lembrete de recompra, nome e celular
+ * vão também para recompra_contato, com o texto e a hora do consentimento (LGPD), e somem em 90 dias ou quando ele pede para sair.
  */
 export async function POST(request: Request) {
   const tamanho = Number(request.headers.get("content-length") || 0);
@@ -82,7 +87,7 @@ export async function POST(request: Request) {
     return Response.json({ ok: false, erro: "pedido_invalido" }, { status: 400, headers: SEM_CACHE });
   }
 
-  const itens: Array<{ nome: string; quantidade: number; precoCentavos: number }> = [];
+  const itens: Array<{ nome: string; quantidade: number; precoCentavos: number; ean?: string }> = [];
   for (const valor of entrada.itens as ItemEntrada[]) {
     const nome = typeof valor?.nome === "string" ? valor.nome.replace(/\s+/g, " ").trim().slice(0, 180) : "";
     const quantidade = valor?.quantidade;
@@ -90,7 +95,9 @@ export async function POST(request: Request) {
     if (!nome || !Number.isInteger(quantidade) || Number(quantidade) < 1 || Number(quantidade) > 20 || !Number.isInteger(precoCentavos) || Number(precoCentavos) < 1 || Number(precoCentavos) > 10_000_000) {
       return Response.json({ ok: false, erro: "item_invalido" }, { status: 400, headers: SEM_CACHE });
     }
-    itens.push({ nome, quantidade: Number(quantidade), precoCentavos: Number(precoCentavos) });
+    // O código de barras vem do catálogo pelo slug; o navegador não define esse valor.
+    const ean = eanDoSlug(valor?.slug);
+    itens.push({ nome, quantidade: Number(quantidade), precoCentavos: Number(precoCentavos), ...(ean ? { ean } : {}) });
   }
   const total = itens.reduce((soma, item) => soma + item.precoCentavos * item.quantidade, 0);
   if (!Number.isSafeInteger(total) || total > 500_000_000) return Response.json({ ok: false, erro: "total_invalido" }, { status: 400, headers: SEM_CACHE });
@@ -101,14 +108,17 @@ export async function POST(request: Request) {
   const id = crypto.randomUUID();
   const avisoTelefone = telefoneDoAviso(modo, entrada.avisoTelefone);
   const comReceita = entrada.comReceita === true ? 1 : 0;
+  const cliente = validarCliente(modo, entrada.cliente);
+  const bairroDoCliente = entrada.cliente && typeof entrada.cliente === "object" ? (entrada.cliente as Record<string, unknown>).bairro : undefined;
+  const taxaEntrega = modo === "casa" ? taxaEntregaDoBairro(bairroDoCliente) : 0;
   try {
     await prepararTabela(db);
     await garantirColunasRetirada(db as unknown as BancoCompleto);
     // Retém no máximo 90 dias de itens de cesta, que podem revelar informações sensíveis de saúde.
     const limite = new Date(Date.now() - 90 * 86_400_000).toISOString();
     await db.prepare("DELETE FROM pre_venda WHERE criado_em < ?").bind(limite).run();
-    await db.prepare("INSERT OR IGNORE INTO pre_venda (id, request_id, codigo, unidade, modo, itens_json, total_centavos, status, criado_em, atualizado_em, aviso_telefone, com_receita) VALUES (?, ?, ?, ?, ?, ?, ?, 'nova', ?, ?, ?, ?)")
-      .bind(id, requestId, codigo, unidade, modo, JSON.stringify(itens), total, agora, agora, avisoTelefone, comReceita).run();
+    await db.prepare("INSERT OR IGNORE INTO pre_venda (id, request_id, codigo, unidade, modo, itens_json, total_centavos, status, criado_em, atualizado_em, aviso_telefone, com_receita, cliente_nome, cliente_endereco, cliente_telefone, forma_pagamento, taxa_entrega_centavos) VALUES (?, ?, ?, ?, ?, ?, ?, 'nova', ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .bind(id, requestId, codigo, unidade, modo, JSON.stringify(itens), total, agora, agora, avisoTelefone, comReceita, cliente.nome, cliente.endereco, cliente.telefone, cliente.pagamento, taxaEntrega).run();
     const lembrete = validarLembrete(entrada.lembrete);
     const avaliacao = validarConsentimentoAvaliacao(entrada.avaliacao);
     if (lembrete || avaliacao) {

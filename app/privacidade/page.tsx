@@ -21,7 +21,7 @@ export default function PrivacyPage() {
 
         <p className="section-kicker">Privacidade e transparência</p>
         <h1>Política de Privacidade</h1>
-        <p className="legal-updated">Última atualização: 27 de novembro de 2026.</p>
+        <p className="legal-updated">Última atualização: 5 de dezembro de 2026.</p>
 
         <section>
           <h2>1. Quem é responsável pelo site</h2>
@@ -61,9 +61,14 @@ export default function PrivacyPage() {
               fechado ou se a equipe descartar o aviso.
             </li>
             <li>
-              Aviso de retirada, só se você escolher retirar na loja e informar seu WhatsApp nesse campo (é opcional): usamos o número
+              Aviso de retirada, só se você escolher retirar na loja e informar seu WhatsApp nesse campo (obrigatório para enviar o pedido): usamos o número
               apenas para a equipe avisar que o pedido está pronto. A mensagem é enviada por uma pessoa da equipe, nunca automaticamente.
-              O número é apagado quando o pedido é retirado ou cancelado e, de qualquer forma, em até 90 dias.
+              O número é apagado quando o pedido é retirado e, de qualquer forma, em até 90 dias.
+            </li>
+            <li>
+              Dados do pedido, quando você toca em &quot;Enviar pedido pelo WhatsApp&quot;: guardamos o nome, o endereço (só na entrega), o
+              celular com DDD (obrigatório nos dois modos, entrega e retirada, para enviar o pedido) e a forma de pagamento que você escolheu na cesta, junto com os produtos. Usamos apenas para a equipe separar
+              e entregar ou retirar esse pedido. Esses dados são apagados quando o pedido é concluído e, de qualquer forma, em até 90 dias. Pedidos cancelados ficam guardados na área da equipe (aba Cancelados) até esse prazo.
             </li>
             <li>
               Pedido de avaliação no Google, só se você marcar a caixa &quot;Depois da retirada ou da entrega, a loja pode me chamar no
