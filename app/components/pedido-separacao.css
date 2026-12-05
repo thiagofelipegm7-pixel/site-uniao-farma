@@ -1354,3 +1354,107 @@ html body .sep-pagina .fila-chip.sep-chip-alerta.is-ativo.is-ativo {
   border-radius: 12px;
   background: #ffffff;
 }
+
+/* Ponte DMaster PDV */
+.sep-btn-dmaster {
+  border-color: #cbd5e1 !important;
+  color: #0f172a !important;
+}
+.sep-btn-dmaster-ok {
+  border-color: #86efac !important;
+  background: #f0fdf4 !important;
+  color: #166534 !important;
+}
+.sep-ponte-ok,
+.sep-ponte-erro {
+  margin: 0;
+  padding: 0.65rem 0.9rem;
+  border-radius: 10px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.sep-ponte-ok {
+  border: 1px solid #bbf7d0;
+  background: #f0fdf4;
+  color: #166534;
+}
+.sep-ponte-erro {
+  border: 1px solid #fecaca;
+  border-left: 4px solid #dc2626;
+  background: #fef2f2;
+  color: #991b1b;
+}
+.sep-ponte-confirma {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  padding: 0.7rem 0.9rem;
+  border: 1px solid #fde68a;
+  border-radius: 10px;
+  background: #fffbeb;
+  color: #92400e;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.sep-ponte-confirma-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.sep-ponte-config {
+  flex: 1 1 100%;
+  margin-top: 0.5rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid #e2e8f0;
+  display: grid;
+  gap: 0.65rem;
+}
+.sep-ponte-config-topo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.9rem;
+  color: #0f172a;
+}
+.sep-ponte-selo {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.2rem 0.65rem;
+  border-radius: 999px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  color: #64748b;
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+.sep-ponte-selo.is-on {
+  border-color: #a7f3d0;
+  background: #ecfdf5;
+  color: #065f46;
+}
+.sep-ponte-config-campos {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.6rem;
+}
+.sep-ponte-config-campos select {
+  min-height: 2.4rem;
+  padding: 0 0.65rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #0f172a;
+  font: inherit;
+  font-size: 0.85rem;
+  max-width: 19rem;
+}
+.sep-ponte-aviso {
+  margin: 0;
+  font-size: 0.82rem;
+  color: #475569;
+}

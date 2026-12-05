@@ -17,6 +17,15 @@ import {
 } from "../expedicao";
 import type { PreVendaOperacional } from "./PreVendasPainel";
 import { telefoneLegivel, trocoCalculado, valorPagoDoPagamento } from "../cliente-pedido";
+import {
+  mensagemErroPonte,
+  PONTE_DMASTER_URL_PADRAO,
+  prepararItensParaPonte,
+  type JanelaAbertaPonte,
+  type ModoQuantidadePonte,
+  type RespostaLancamentoPonte,
+  type StatusPonteDMaster,
+} from "../ponte-dmaster";
 import "./pre-vendas.css";
 import "./pedido-separacao.css";
 
@@ -27,6 +36,8 @@ const dataHora = (texto: string) => new Intl.DateTimeFormat("pt-BR", { dateStyle
 
 const CHAVE_RESPONSAVEL = "uf_separacao_responsavel";
 const CHAVE_SOM = "uf_separacao_som";
+const CHAVE_PONTE_TOKEN = "uf_ponte_dmaster_token";
+const CHAVE_PONTE_LANCADOS = "uf_ponte_dmaster_lancados";
 const ETAPAS_PRONTAS = new Set(["pronto", "em_entrega", "aguardando_retirada"]);
 
 type AbaFila = "a_separar" | "aguardando_cliente" | "prontos" | "concluidos" | "cancelados";
@@ -118,6 +129,18 @@ export default function PainelSeparacaoFila() {
   const [agoraMs, setAgoraMs] = useState(() => Date.now());
   const [scannerStatus, setScannerStatus] = useState<{ ok: boolean; texto: string } | null>(null);
   const [bipados, setBipados] = useState<Record<string, number>>({});
+  const [ponteToken, setPonteToken] = useState("");
+  const [ponteStatus, setPonteStatus] = useState<StatusPonteDMaster | null>(null);
+  const [ponteTestando, setPonteTestando] = useState(false);
+  const [ponteJanelas, setPonteJanelas] = useState<JanelaAbertaPonte[]>([]);
+  const [ponteFiltroJanela, setPonteFiltroJanela] = useState("DMaster");
+  const [ponteModoQtd, setPonteModoQtd] = useState<ModoQuantidadePonte>("repetir");
+  const [ponteAvisoConfig, setPonteAvisoConfig] = useState("");
+  const [ponteSalvandoConfig, setPonteSalvandoConfig] = useState(false);
+  const [ponteLancandoId, setPonteLancandoId] = useState<string | null>(null);
+  const [ponteFeedback, setPonteFeedback] = useState<{ pedidoId: string; ok: boolean; texto: string } | null>(null);
+  const [ponteLancados, setPonteLancados] = useState<Record<string, boolean>>({});
+  const [confirmandoRelancarId, setConfirmandoRelancarId] = useState<string | null>(null);
 
   const idsConhecidosRef = useRef<Set<string> | null>(null);
   const buscaRef = useRef<HTMLInputElement>(null);
@@ -135,13 +158,170 @@ export default function PainelSeparacaoFila() {
   });
   const globalScanRef = useRef<{ buffer: string; ultimaTeclaMs: number }>({ buffer: "", ultimaTeclaMs: 0 });
 
+  const verificarPonte = useCallback(async (tokenInformado?: string, silencioso = false) => {
+    const chave = (tokenInformado ?? ponteToken).trim();
+    if (!silencioso) {
+      setPonteTestando(true);
+      setPonteAvisoConfig("");
+    }
+    try {
+      const resp = await fetch(`${PONTE_DMASTER_URL_PADRAO}/status`, {
+        headers: chave ? { "X-Ponte-Token": chave } : undefined,
+      });
+      const dados = await resp.json().catch(() => null) as StatusPonteDMaster | null;
+      if (!resp.ok || !dados?.ok) throw new Error("offline");
+      setPonteStatus(dados);
+      if (dados.filtroJanela) setPonteFiltroJanela(dados.filtroJanela);
+      if (dados.modoQuantidade) setPonteModoQtd(dados.modoQuantidade);
+      if (dados.autenticado && chave) {
+        const respJanelas = await fetch(`${PONTE_DMASTER_URL_PADRAO}/janelas`, {
+          headers: { "X-Ponte-Token": chave },
+        }).catch(() => null);
+        const dadosJanelas = respJanelas ? await respJanelas.json().catch(() => null) as { ok?: boolean; janelas?: JanelaAbertaPonte[] } | null : null;
+        if (dadosJanelas?.ok && Array.isArray(dadosJanelas.janelas)) {
+          setPonteJanelas(dadosJanelas.janelas);
+        }
+        if (!silencioso) {
+          setPonteAvisoConfig(
+            dados.janelaEncontrada
+              ? `Conectada! Janela encontrada: "${dados.tituloJanela ?? dados.filtroJanela}".`
+              : `Conectada, mas a janela "${dados.filtroJanela ?? "DMaster"}" ainda não está aberta.`,
+          );
+        }
+      } else if (!silencioso) {
+        setPonteAvisoConfig("Ponte encontrada, mas a chave não confere. Copie a chave exibida na janela da Ponte DMaster.");
+      }
+    } catch {
+      setPonteStatus(null);
+      setPonteJanelas([]);
+      if (!silencioso) {
+        setPonteAvisoConfig("Ponte desligada neste PC. Abra Iniciar-Ponte-DMaster.bat e tente novamente.");
+      }
+    } finally {
+      if (!silencioso) setPonteTestando(false);
+    }
+  }, [ponteToken]);
+
+  const salvarConfigPonte = useCallback(async () => {
+    const chave = ponteToken.trim();
+    if (!chave) {
+      setPonteAvisoConfig("Informe a chave da ponte antes de salvar.");
+      return;
+    }
+    setPonteSalvandoConfig(true);
+    setPonteAvisoConfig("");
+    try {
+      const resp = await fetch(`${PONTE_DMASTER_URL_PADRAO}/config`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Ponte-Token": chave },
+        body: JSON.stringify({
+          filtroJanela: ponteFiltroJanela.trim() || "DMaster",
+          modoQuantidade: ponteModoQtd,
+        }),
+      });
+      const dados = await resp.json().catch(() => null) as StatusPonteDMaster & { erro?: string } | null;
+      if (!resp.ok || !dados?.ok) {
+        setPonteAvisoConfig(mensagemErroPonte(dados?.erro));
+        return;
+      }
+      setPonteStatus((atual) => ({ ...(atual ?? { ok: true }), ...dados, autenticado: true }));
+      setPonteAvisoConfig(
+        dados.janelaEncontrada
+          ? `Configuração salva! Janela ativa: "${dados.tituloJanela ?? dados.filtroJanela}".`
+          : `Configuração salva! Abra o DMaster ("${dados.filtroJanela}") para lançar pedidos.`,
+      );
+    } catch {
+      setPonteAvisoConfig("Não foi possível salvar na Ponte DMaster. Verifique se ela está aberta.");
+    } finally {
+      setPonteSalvandoConfig(false);
+    }
+  }, [ponteToken, ponteFiltroJanela, ponteModoQtd]);
+
+  const lancarNoDMaster = useCallback(async (pedido: PreVendaOperacional, forcarReenvio = false) => {
+    const chave = ponteToken.trim();
+    if (!chave) {
+      setAjustesAberto(true);
+      setPonteAvisoConfig("Cole a chave exibida em Iniciar-Ponte-DMaster.bat e clique em Testar conexão.");
+      setPonteFeedback({ pedidoId: pedido.id, ok: false, texto: "Configure a chave da Ponte DMaster em Ajustes (topo direito)." });
+      return;
+    }
+    if (ponteLancados[pedido.id] && !forcarReenvio) {
+      setConfirmandoRelancarId(pedido.id);
+      return;
+    }
+    setConfirmandoRelancarId(null);
+
+    const preparo = prepararItensParaPonte(pedido.itens, pedido.logistica.itens);
+    if (preparo.itensValidos.length === 0) {
+      setPonteFeedback({ pedidoId: pedido.id, ok: false, texto: mensagemErroPonte("sem_itens") });
+      if (somAtivo) tocarAlertaSonoro("erro");
+      return;
+    }
+
+    setPonteLancandoId(pedido.id);
+    setPonteFeedback({
+      pedidoId: pedido.id,
+      ok: true,
+      texto: `Lançando ${preparo.itensValidos.length} item(ns) (${preparo.totalUnidades} un.) no DMaster… Aperte ESC para interromper.`,
+    });
+
+    try {
+      const resp = await fetch(`${PONTE_DMASTER_URL_PADRAO}/lancar`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Ponte-Token": chave },
+        body: JSON.stringify({
+          codigoPedido: pedido.codigo,
+          itens: preparo.itensValidos,
+        }),
+      });
+      const dados = await resp.json().catch(() => null) as RespostaLancamentoPonte | null;
+      if (!resp.ok || !dados?.ok) {
+        const msg = mensagemErroPonte(dados?.erro, dados?.filtroJanela);
+        setPonteFeedback({ pedidoId: pedido.id, ok: false, texto: msg });
+        if (somAtivo) tocarAlertaSonoro("erro");
+        return;
+      }
+
+      setPonteLancados((atual) => {
+        const proximo = { ...atual, [pedido.id]: true };
+        try { window.sessionStorage.setItem(CHAVE_PONTE_LANCADOS, JSON.stringify(proximo)); } catch { /* ignore */ }
+        return proximo;
+      });
+      const avisoSemEan = preparo.semEan.length > 0
+        ? ` Lançar manualmente (sem EAN): ${preparo.semEan.map((x) => `${x.quantidade}× ${x.nome}`).join(", ")}.`
+        : "";
+      setPonteFeedback({
+        pedidoId: pedido.id,
+        ok: true,
+        texto: `✓ ${dados.lancados ?? preparo.itensValidos.length} item(ns) (${dados.unidadesLancadas ?? preparo.totalUnidades} un.) lançados no DMaster.${avisoSemEan}`,
+      });
+      if (somAtivo) tocarAlertaSonoro("ok");
+    } catch {
+      setPonteFeedback({ pedidoId: pedido.id, ok: false, texto: mensagemErroPonte() });
+      if (somAtivo) tocarAlertaSonoro("erro");
+    } finally {
+      setPonteLancandoId(null);
+    }
+  }, [ponteToken, ponteLancados, somAtivo]);
+
   useEffect(() => {
     try {
       const respSalvo = window.localStorage.getItem(CHAVE_RESPONSAVEL)?.trim();
       if (respSalvo) setResponsavel(respSalvo);
       const somSalvo = window.localStorage.getItem(CHAVE_SOM);
       if (somSalvo === "0") setSomAtivo(false);
-    } catch { /* localStorage indisponível */ }
+      const tokenSalvo = window.localStorage.getItem(CHAVE_PONTE_TOKEN)?.trim();
+      if (tokenSalvo) {
+        setPonteToken(tokenSalvo);
+        void verificarPonte(tokenSalvo, true);
+      }
+      const lancadosRaw = window.sessionStorage.getItem(CHAVE_PONTE_LANCADOS);
+      if (lancadosRaw) {
+        const parsed = JSON.parse(lancadosRaw) as Record<string, boolean>;
+        if (parsed && typeof parsed === "object") setPonteLancados(parsed);
+      }
+    } catch { /* localStorage/sessionStorage indisponível */ }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   async function copiarTexto(chave: string, valor: string) {
@@ -931,6 +1111,18 @@ export default function PainelSeparacaoFila() {
             >
               Marcar pronto sem imprimir
             </button>
+            <button
+              type="button"
+              className={ponteLancados[pedido.id] ? "sep-btn-secundario sep-btn-dmaster-ok" : "sep-btn-secundario sep-btn-dmaster"}
+              disabled={ponteLancandoId !== null}
+              onClick={() => void lancarNoDMaster(pedido)}
+            >
+              {ponteLancandoId === pedido.id
+                ? "Lançando no DMaster… (ESC)"
+                : ponteLancados[pedido.id]
+                ? "Lançado no DMaster ✓"
+                : "Lançar no DMaster"}
+            </button>
           </section>
         ) : aba === "aguardando_cliente" ? (
           <section className="sep-acoes-principais" aria-label="Aguardando retorno do cliente">
@@ -955,6 +1147,18 @@ export default function PainelSeparacaoFila() {
                 <a className="sep-btn-principal" href={`/interno/entregas?pv=${encodeURIComponent(pedido.id)}`}>
                   Enviar p/ Entregas →
                 </a>
+                <button
+                  type="button"
+                  className={ponteLancados[pedido.id] ? "sep-btn-secundario sep-btn-dmaster-ok" : "sep-btn-secundario sep-btn-dmaster"}
+                  disabled={ponteLancandoId !== null}
+                  onClick={() => void lancarNoDMaster(pedido)}
+                >
+                  {ponteLancandoId === pedido.id
+                    ? "Lançando no DMaster… (ESC)"
+                    : ponteLancados[pedido.id]
+                    ? "Lançado no DMaster ✓"
+                    : "Lançar no DMaster"}
+                </button>
                 {pedido.linkSaiuEntrega ? (
                   <a className="sep-btn-secundario" href={pedido.linkSaiuEntrega} target="_blank" rel="noopener noreferrer">
                     Avisar saída (WhatsApp)
@@ -981,6 +1185,18 @@ export default function PainelSeparacaoFila() {
                 ) : null}
                 <button
                   type="button"
+                  className={ponteLancados[pedido.id] ? "sep-btn-secundario sep-btn-dmaster-ok" : "sep-btn-secundario sep-btn-dmaster"}
+                  disabled={ponteLancandoId !== null}
+                  onClick={() => void lancarNoDMaster(pedido)}
+                >
+                  {ponteLancandoId === pedido.id
+                    ? "Lançando no DMaster… (ESC)"
+                    : ponteLancados[pedido.id]
+                    ? "Lançado no DMaster ✓"
+                    : "Lançar no DMaster"}
+                </button>
+                <button
+                  type="button"
                   className={pedido.linkRetiradaPronta ? "sep-btn-secundario" : "sep-btn-principal"}
                   disabled={concluindoId === pedido.id}
                   onClick={() => tentarFinalizar(pedido)}
@@ -998,6 +1214,26 @@ export default function PainelSeparacaoFila() {
             {aba === "concluidos" ? "Finalizado" : "Cancelado"} em {dataHora(pedido.atualizadoEm ?? pedido.criadoEm)}
           </p>
         )}
+
+        {confirmandoRelancarId === pedido.id ? (
+          <div className="sep-ponte-confirma" role="alert">
+            <span>Este pedido já foi lançado no DMaster nesta sessão. Enviar novamente?</span>
+            <div className="sep-ponte-confirma-acoes">
+              <button type="button" className="sep-btn-secundario" onClick={() => void lancarNoDMaster(pedido, true)}>
+                Sim, lançar de novo
+              </button>
+              <button type="button" className="sep-btn-secundario" onClick={() => setConfirmandoRelancarId(null)}>
+                Cancelar
+              </button>
+            </div>
+          </div>
+        ) : null}
+
+        {ponteFeedback?.pedidoId === pedido.id ? (
+          <p className={ponteFeedback.ok ? "sep-ponte-ok" : "sep-ponte-erro"} role="status">
+            {ponteFeedback.texto}
+          </p>
+        ) : null}
 
         {/* Bloco 4: Totais e dados do cliente */}
         <section className="sep-bloco-cliente" aria-label={`Resumo e cliente do pedido ${pedido.codigo}`}>
@@ -1194,6 +1430,91 @@ export default function PainelSeparacaoFila() {
             Atualizar agora
           </button>
           <a className="pvendas-atualizar fila-link-entregas" href="/interno/entregas">Ir para Entregas →</a>
+
+          <div className="sep-ponte-config">
+            <div className="sep-ponte-config-topo">
+              <strong>Ponte DMaster PDV</strong>
+              <span className={ponteStatus?.autenticado ? "sep-ponte-selo is-on" : "sep-ponte-selo"}>
+                {ponteStatus?.autenticado
+                  ? ponteStatus.janelaEncontrada
+                    ? `Conectada · ${ponteStatus.tituloJanela ?? ponteStatus.filtroJanela}`
+                    : "Conectada · Janela não aberta"
+                  : "Desconectada"}
+              </span>
+            </div>
+            <div className="sep-ponte-config-campos">
+              <label className="fila-atendente-campo">
+                <span>Chave da ponte</span>
+                <input
+                  type="text"
+                  value={ponteToken}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    setPonteToken(v);
+                    try { window.localStorage.setItem(CHAVE_PONTE_TOKEN, v.trim()); } catch { /* ignore */ }
+                  }}
+                  placeholder="Cole a chave da janela da Ponte DMaster"
+                />
+              </label>
+              <button
+                type="button"
+                className="fila-chip"
+                disabled={ponteTestando}
+                onClick={() => void verificarPonte(ponteToken, false)}
+              >
+                {ponteTestando ? "Testando…" : "Testar conexão"}
+              </button>
+              {ponteStatus?.autenticado ? (
+                <>
+                  <label className="fila-atendente-campo">
+                    <span>Janela do DMaster</span>
+                    {ponteJanelas.length > 0 ? (
+                      <select
+                        value={ponteFiltroJanela}
+                        onChange={(e) => setPonteFiltroJanela(e.target.value)}
+                      >
+                        {!ponteJanelas.some((j) => j.titulo === ponteFiltroJanela || j.processo === ponteFiltroJanela) ? (
+                          <option value={ponteFiltroJanela}>{ponteFiltroJanela}</option>
+                        ) : null}
+                        {ponteJanelas.map((j) => (
+                          <option key={`${j.pid}-${j.handle}`} value={j.titulo}>
+                            {j.titulo} ({j.processo})
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <input
+                        type="text"
+                        value={ponteFiltroJanela}
+                        onChange={(e) => setPonteFiltroJanela(e.target.value)}
+                        placeholder="Ex.: DMaster"
+                      />
+                    )}
+                  </label>
+                  <label className="fila-atendente-campo">
+                    <span>Quantidade no PDV</span>
+                    <select
+                      value={ponteModoQtd}
+                      onChange={(e) => setPonteModoQtd(e.target.value as ModoQuantidadePonte)}
+                    >
+                      <option value="repetir">Repetir bipagem (ex.: 3× = 3 bips)</option>
+                      <option value="multiplicador_x">Multiplicador com x (ex.: 3x + código)</option>
+                      <option value="multiplicador_asterisco">Multiplicador com * (ex.: 3* + código)</option>
+                    </select>
+                  </label>
+                  <button
+                    type="button"
+                    className="fila-chip is-ativo"
+                    disabled={ponteSalvandoConfig}
+                    onClick={() => void salvarConfigPonte()}
+                  >
+                    {ponteSalvandoConfig ? "Salvando…" : "Salvar na ponte"}
+                  </button>
+                </>
+              ) : null}
+            </div>
+            {ponteAvisoConfig ? <p className="sep-ponte-aviso">{ponteAvisoConfig}</p> : null}
+          </div>
         </section>
       ) : null}
 

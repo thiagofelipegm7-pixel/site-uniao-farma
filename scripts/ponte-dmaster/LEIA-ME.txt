@@ -1,0 +1,27 @@
+PONTE DMASTER PDV — UNIAO FARMA SABARA
+======================================
+
+Como ativar no computador do balcao (1 vez so):
+
+1. Copie esta pasta (ponte-dmaster) para o computador onde roda o DMaster PDV
+   (ex.: C:\PonteDMaster).
+2. De dois cliques em "Iniciar-Ponte-DMaster.bat".
+   - Se o DMaster rodar como Administrador, clique com o botao direito em
+     "Iniciar-Ponte-DMaster.bat" e escolha "Executar como administrador".
+3. Uma janela azul/preta vai abrir mostrando a "Chave da ponte".
+4. No navegador, abra /interno/separacao -> clique em "Ajustes":
+   - Cole a "Chave da ponte" e clique em "Testar conexao".
+   - Escolha a janela do DMaster na lista (ex.: DMaster PDV).
+   - Escolha o modo de quantidade:
+     * Repetir codigo (mais seguro - funciona em qualquer versao do DMaster)
+     * 3x + codigo (digita 3xEAN + Enter)
+     * 3* + codigo (digita 3*EAN + Enter)
+   - Clique em "Salvar na ponte".
+5. Pronto! Mantenha a janela da ponte minimizada e clique em "Lancar no DMaster"
+   em qualquer pedido da separacao.
+
+TRAVAS DE SEGURANCA:
+- Aperte ESC a qualquer momento para interromper o lancamento imediatamente.
+- Se voce clicar fora da janela do DMaster, a ponte para sozinha para nao
+  digitar codigos de barras no lugar errado.
+- Itens marcados como "Em falta" nunca sao enviados ao PDV.
