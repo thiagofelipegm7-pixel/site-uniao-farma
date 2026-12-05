@@ -5,12 +5,23 @@ export type NivelSla = "normal" | "atencao" | "atrasado";
 export type FiltroEtapaExpedicao = "todas" | "pendente" | "separando" | "aguardando_cliente" | "pronto" | "saida";
 export type FiltroModoExpedicao = "todos" | "casa" | "retirar";
 
+export type FormaPagamentoEtiqueta = "" | "ja_pago" | "pix_entrega" | "dinheiro" | "maquininha";
+
+/** Rótulos da forma de pagamento impressos na etiqueta. Vazio = nada escolhido: a linha não aparece. */
+export const ROTULO_PAGAMENTO: Record<Exclude<FormaPagamentoEtiqueta, "">, string> = {
+  ja_pago: "Só Entregar",
+  pix_entrega: "Pix na entrega",
+  dinheiro: "Dinheiro",
+  maquininha: "Cartão na maquininha",
+};
+
 export type OpcoesEtiqueta = {
   maquininha: boolean;
   troco: boolean;
   receita: boolean;
   geladeira: boolean;
   observacao: string;
+  pagamento: FormaPagamentoEtiqueta;
 };
 
 export type DadosEtiquetaSacola = {
@@ -262,6 +273,7 @@ export function gerarHtmlEtiquetaSacola(dados: DadosEtiquetaSacola): string {
     <span>${escaparHtml(formatarReais(dados.totalCentavos))}</span>
   </div>
   ${responsavel ? `<div class="resp">Separado por: <strong>${escaparHtml(responsavel)}</strong></div>` : ""}
+  ${dados.opcoes.pagamento ? `<div class="resp"><strong>Pagamento:</strong> ${escaparHtml(ROTULO_PAGAMENTO[dados.opcoes.pagamento])}</div>` : ""}
   <section class="flags">${blocoFlags}</section>
   ${obs ? `<div class="obs"><strong>Obs.:</strong> ${escaparHtml(obs)}</div>` : ""}
 </body>

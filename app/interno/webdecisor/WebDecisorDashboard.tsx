@@ -2,6 +2,7 @@
 import "./webdecisor.css";
 
 import { useEffect, useState } from "react";
+import { dataBR, lerJson } from "./formatos";
 
 type Grupo = { nome: string; valor: number; vendas: number };
 type Dashboard = {
@@ -95,11 +96,7 @@ export default function WebDecisorDashboard() {
     const controle = new AbortController();
     setErro(null);
     fetch(`/api/interno/webdecisor/dashboard?periodo=${periodo}`, { cache: "no-store", signal: controle.signal })
-      .then(async (r) => {
-        const corpo = await r.json();
-        if (!r.ok) throw new Error(corpo.error || `Erro ${r.status}`);
-        return corpo as Dashboard;
-      })
+      .then((r) => lerJson<Dashboard>(r))
       .then(setDados)
       .catch((e: Error) => { if (e.name !== "AbortError") setErro(e.message); });
     return () => controle.abort();
@@ -116,7 +113,7 @@ export default function WebDecisorDashboard() {
           <button key={valor} type="button" className="wd-chip" aria-pressed={periodo === valor} onClick={() => setPeriodo(valor)}>{nome}</button>
         ))}
       </div>
-      <p className="wd-meta">Período: {dados.rotulo.toLowerCase()}, desde {new Date(dados.inicio).toLocaleDateString("pt-BR")}.</p>
+      <p className="wd-meta">Período: {dados.rotulo.toLowerCase()}, desde {dataBR(dados.inicio)}.</p>
 
       <div className="wd-cards" aria-label="Indicadores principais">
         <div className="wd-card"><span>Faturamento líquido</span><strong>{REAIS.format(k.faturamento)}</strong><Variacao atual={k.faturamento} anterior={dados.anterior.faturamento} /></div>

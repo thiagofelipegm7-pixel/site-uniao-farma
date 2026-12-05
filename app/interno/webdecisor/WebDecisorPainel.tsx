@@ -3,6 +3,7 @@ import "./webdecisor.css";
 
 import { useEffect, useState } from "react";
 import WebDecisorDashboard from "./WebDecisorDashboard";
+import { dataBR, dataHoraBR, lerJson } from "./formatos";
 
 type Linha = Record<string, unknown>;
 type Permissoes = { custo: boolean; dadosPessoais: boolean; funcionarios: boolean; sngpc: boolean; compras: boolean };
@@ -14,7 +15,8 @@ type Resposta = {
   recebidoEm: string;
   resumo: Resumo;
   periodos?: Array<Totais & { id: string; nome: string; inicio: string }>;
-  mensal?: Array<Totais & { mes: string; rotulo: string }>;
+  // Série mensal do Worker: valor líquido vem em "valor" (não existe devoluções por mês).
+  mensal?: Array<{ mes: string; rotulo: string; valor: number; vendas: number; cmv?: number; margem?: number }>;
 };
 type Lista = { total: number; filtrado: number; pagina: number; paginas: number; tamanho: number; linhas: Linha[] };
 type Aba = "resumo" | "dashboard" | "clientes" | "vendas" | "compras" | "produtos" | "fornecedores" | "vendedores" | "lojas" | "sngpc";
@@ -22,10 +24,10 @@ type Coluna = { chave: string; nome: string; formata?: (v: unknown) => string; n
 type Situacao = "todos" | "ativos" | "inativos";
 
 const REAIS = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
-const DATA = (iso: string) => new Date(iso).toLocaleDateString("pt-BR");
 const texto = (v: unknown) => (v === null || v === undefined || v === "" ? "—" : String(v));
 const moeda = (v: unknown) => (typeof v === "number" ? REAIS.format(v) : "—");
-const data = (v: unknown) => (typeof v === "string" && v ? DATA(v) : "—");
+const data = (v: unknown) => dataBR(v);
+const restrito = "Restrito ao seu perfil";
 const ativo = (v: unknown) => (v === 1 || v === true ? "Ativo" : "Inativo");
 const numero = (v: unknown) => (typeof v === "number" ? v.toLocaleString("pt-BR") : "—");
 
@@ -118,11 +120,7 @@ function Tabela({ aba, busca, situacao, rotulo, temSituacao }: { aba: Aba; busca
     setCarregando(true);
     setErro(null);
     fetch(montarQuery(aba, { q: busca, situacao: temSituacao ? situacao : "todos", de, ate, ordem: ordem?.chave ?? null, sentido: ordem?.sentido ?? "asc", pagina, tamanho: 50 }), { cache: "no-store", signal: controle.signal })
-      .then(async (r) => {
-        const corpo = await r.json();
-        if (!r.ok) throw new Error(corpo.error || `Erro ${r.status}`);
-        return corpo as Lista;
-      })
+      .then((r) => lerJson<Lista>(r))
       .then((l) => { setLista(l); setCarregando(false); })
       .catch((e: Error) => { if (e.name !== "AbortError") { setErro(e.message); setCarregando(false); } });
     return () => controle.abort();
@@ -134,8 +132,15 @@ function Tabela({ aba, busca, situacao, rotulo, temSituacao }: { aba: Aba; busca
 
   const exportarCsv = async () => {
     const p = new URLSearchParams(montarQuery(aba, { q: busca, situacao: temSituacao ? situacao : "todos", de, ate, ordem: ordem?.chave ?? null, sentido: ordem?.sentido ?? "asc", pagina: 1, tamanho: 5000 }).split("?")[1]);
-    const r = await fetch(`/api/interno/webdecisor/lista?${p.toString()}`, { cache: "no-store" });
-    const corpo = (await r.json()) as Lista;
+    setErro(null);
+    let corpo: Lista;
+    try {
+      corpo = await lerJson<Lista>(await fetch(`/api/interno/webdecisor/lista?${p.toString()}`, { cache: "no-store" }));
+    } catch (e) {
+      // Falha na exportação não derruba a tabela: mostra o motivo acima da lista.
+      setErro(`Não foi possível exportar: ${(e as Error).message}`);
+      return;
+    }
     const cabecalho = colunas.map((c) => c.nome).join(";");
     const linhasCsv = corpo.linhas.map((l) => colunas.map((c) => {
       const valor = c.formata ? c.formata(l[c.chave]) : texto(l[c.chave]);
@@ -228,11 +233,7 @@ export default function WebDecisorPainel() {
   useEffect(() => {
     let ativo = true;
     fetch("/api/interno/webdecisor", { cache: "no-store" })
-      .then(async (r) => {
-        const corpo = await r.json();
-        if (!r.ok) throw new Error(corpo.error || `Erro ${r.status}`);
-        return corpo as Resposta;
-      })
+      .then((r) => lerJson<Resposta>(r))
       .then((d) => { if (ativo) setDados(d); })
       .catch((e: Error) => { if (ativo) setErro(e.message); });
     return () => { ativo = false; };
@@ -243,6 +244,10 @@ export default function WebDecisorPainel() {
 
   const r = dados.resumo;
   const abaAtual = ABAS.find((a) => a.id === aba);
+  // Sem permissão para a seção, o servidor já manda lista vazia: mostramos o motivo em vez de "nenhum registro".
+  const pode = dados.permissoes ?? { custo: false, dadosPessoais: false, funcionarios: false, sngpc: false, compras: false };
+  const secaoBloqueada = (aba === "compras" || aba === "fornecedores") ? !pode.compras : aba === "vendedores" ? !pode.funcionarios : false;
+  const valorRestrito = (permitido: boolean, valor: number) => (permitido ? numero(valor) : restrito);
 
   return (
     <main className="wd-painel">
@@ -250,7 +255,7 @@ export default function WebDecisorPainel() {
         <div>
           <p className="wd-kicker">Dados internos · acesso restrito</p>
           <h1>WebDecisor</h1>
-          <p className="wd-meta">Último envio do PC: {DATA(dados.recebidoEm)}. Vendas e compras: últimos 12 meses.</p>
+          <p className="wd-meta">Último envio do PC: {dataHoraBR(dados.recebidoEm)}. Vendas e compras: últimos 12 meses.</p>
           {dados.papel && (
             <p className="wd-meta" role="note">
               Seu acesso: <strong>{dados.papel}</strong>.
@@ -294,11 +299,11 @@ export default function WebDecisorPainel() {
             <div className="wd-card"><span>Clientes (ativos / total)</span><strong>{r.clientesAtivos} / {r.clientes}</strong></div>
             <div className="wd-card"><span>Vendas (12 meses)</span><strong>{numero(r.vendas)}</strong></div>
             <div className="wd-card"><span>Valor líquido vendido</span><strong>{REAIS.format(r.valorVendas)}</strong></div>
-            <div className="wd-card"><span>Compras (12 meses)</span><strong>{numero(r.compras)}</strong></div>
+            <div className="wd-card"><span>Compras (12 meses)</span><strong>{valorRestrito(pode.compras, r.compras)}</strong></div>
             <div className="wd-card"><span>Produtos</span><strong>{numero(r.produtos)}</strong></div>
-            <div className="wd-card"><span>Fornecedores</span><strong>{r.fornecedores}</strong></div>
-            <div className="wd-card"><span>Vendedores</span><strong>{r.vendedores}</strong></div>
-            <div className="wd-card"><span>Prescrições SNGPC</span><strong>{r.sngpc}</strong></div>
+            <div className="wd-card"><span>Fornecedores</span><strong>{valorRestrito(pode.compras, r.fornecedores)}</strong></div>
+            <div className="wd-card"><span>Vendedores</span><strong>{valorRestrito(pode.funcionarios, r.vendedores)}</strong></div>
+            <div className="wd-card"><span>Prescrições SNGPC</span><strong>{valorRestrito(pode.sngpc, r.sngpc)}</strong></div>
           </section>
         </>
       )}
@@ -314,7 +319,7 @@ export default function WebDecisorPainel() {
             const p = (dados.periodos ?? []).find((x) => x.id === periodo) ?? dados.periodos![0];
             return (
               <>
-                <p className="wd-meta">Desde {DATA(p.inicio)} até hoje.</p>
+                <p className="wd-meta">Desde {dataBR(p.inicio)} até hoje.</p>
                 <div className="wd-cards">
                   <div className="wd-card"><span>Vendas</span><strong>{numero(p.vendas)}</strong></div>
                   <div className="wd-card"><span>Devoluções</span><strong>{numero(p.devolucoes)}</strong></div>
@@ -327,7 +332,7 @@ export default function WebDecisorPainel() {
             );
           })()}
           {(dados.mensal?.length ?? 0) > 0 && (() => {
-            const maximo = Math.max(...(dados.mensal ?? []).map((m) => Math.abs(m.valorLiquido)), 1);
+            const maximo = Math.max(...(dados.mensal ?? []).map((m) => Math.abs(m.valor)), 1);
             return (
               <div className="wd-tabela-wrap">
                 <table className="wd-tabela">
@@ -338,9 +343,9 @@ export default function WebDecisorPainel() {
                   <tbody>
                     {(dados.mensal ?? []).map((m) => (
                       <tr key={m.mes}>
-                        <td>{m.rotulo}</td><td className="wd-num">{numero(m.vendas)}</td><td className="wd-num">{numero(m.devolucoes)}</td>
-                        <td className="wd-num">{REAIS.format(m.valorLiquido)}</td>{dados.permissoes?.custo && <td className="wd-num">{REAIS.format(m.margem ?? 0)}</td>}
-                        <td><span className="wd-barra" aria-hidden="true"><i style={{ width: `${Math.round((Math.abs(m.valorLiquido) / maximo) * 100)}%` }} /></span></td>
+                        <td>{m.rotulo}</td><td className="wd-num">{numero(m.vendas)}</td>
+                        <td className="wd-num">{REAIS.format(m.valor)}</td>{dados.permissoes?.custo && <td className="wd-num">{REAIS.format(m.margem ?? 0)}</td>}
+                        <td><span className="wd-barra" aria-hidden="true"><i style={{ width: `${Math.round((Math.abs(m.valor) / maximo) * 100)}%` }} /></span></td>
                       </tr>
                     ))}
                   </tbody>
@@ -351,15 +356,24 @@ export default function WebDecisorPainel() {
         </section>
       )}
 
-      {!SEM_LISTA.includes(aba) && (
-        <Tabela aba={aba} busca={busca} situacao={situacao} temSituacao={!!abaAtual?.temSituacao} rotulo={abaAtual?.nome ?? ""} />
+      {!SEM_LISTA.includes(aba) && !secaoBloqueada && (
+        // key por seção: a página, a ordenação e as datas voltam ao início ao trocar de aba, sem pedido extra.
+        <Tabela key={aba} aba={aba} busca={busca} situacao={situacao} temSituacao={!!abaAtual?.temSituacao} rotulo={abaAtual?.nome ?? ""} />
+      )}
+
+      {secaoBloqueada && (
+        <p className="wd-vazio" role="status">Esta seção não está disponível para o seu perfil ({dados.papel}).</p>
       )}
 
       {aba === "sngpc" && (
         <section aria-label="SNGPC" className="wd-secao">
-          <p className="wd-vazio">
-            {r.sngpc === 0 ? "Nenhuma prescrição de controlado registrada nesse envio." : `${r.sngpc} prescrições registradas.`}
-          </p>
+          {!pode.sngpc ? (
+            <p className="wd-vazio" role="status">A SNGPC é restrita ao perfil administrador.</p>
+          ) : (
+            <p className="wd-vazio">
+              {r.sngpc === 0 ? "Nenhuma prescrição de controlado registrada nesse envio." : `${r.sngpc} prescrições registradas.`}
+            </p>
+          )}
         </section>
       )}
     </main>

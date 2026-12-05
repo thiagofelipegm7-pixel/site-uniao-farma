@@ -229,3 +229,33 @@ class ModosDeSincronizacao(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SoEstoque(unittest.TestCase):
+    def test_troca_so_o_estoque_e_preserva_preco(self):
+        antigo = {"geradoEm": "2026-11-29T12:00:00", "itens": [
+            {"nome": "A", "lab": "L", "preco": 10.0, "restam": 3, "categoria": "Beleza"},
+            {"nome": "B", "lab": "L", "preco": 12.0, "categoria": "Beleza"},
+        ]}
+        novo = {"geradoEm": "2026-11-30T12:00:00", "itens": [
+            {"nome": "A", "lab": "L", "preco": 99.0, "esgotado": True},
+            {"nome": "B", "lab": "L", "preco": 12.0, "restam": 2},
+        ]}
+        self.assertEqual(S.aplicar_estoque(antigo, novo), 2)
+        a, b = antigo["itens"]
+        self.assertEqual(a["preco"], 10.0)            # preço não muda nesta rotina
+        self.assertEqual(a["esgotado"], True)
+        self.assertNotIn("restam", a)                 # saiu do estoque baixo
+        self.assertEqual(b["restam"], 2)
+        self.assertEqual(a["categoria"], "Beleza")    # campos fora do estoque ficam
+
+    def test_sem_mudanca_de_estoque_devolve_zero(self):
+        antigo = {"itens": [{"nome": "A", "lab": "L", "preco": 10.0, "restam": 3}]}
+        novo = {"itens": [{"nome": "A", "lab": "L", "preco": 10.0, "restam": 3}]}
+        self.assertEqual(S.aplicar_estoque(antigo, novo), 0)
+
+    def test_item_ambiguo_ou_ausente_fica_como_esta(self):
+        antigo = {"itens": [{"nome": "A", "lab": "L", "restam": 3}]}
+        novo = {"itens": [{"nome": "A", "lab": "L"}, {"nome": "A", "lab": "L", "restam": 1}]}
+        self.assertEqual(S.aplicar_estoque(antigo, novo), 0)
+        self.assertEqual(antigo["itens"][0]["restam"], 3)
