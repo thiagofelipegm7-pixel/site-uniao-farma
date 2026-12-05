@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { validarCliente, telefoneLegivel } from "../app/cliente-pedido.ts";
+import { eanDoSlug } from "../app/pedido-extras.ts";
 
 test("cliente: entrega junta rua e bairro, valida celular e mostra o troco", () => {
   const c = validarCliente("casa", { nome: "  Maria   Silva ", rua: "Rua Inglaterra, 100", bairro: "Nações Unidas", telefone: "(31) 91234-5678", pagamento: "Dinheiro", trocoCentavos: 10000 });
@@ -25,4 +26,9 @@ test("cliente: dado inválido vira null e nunca derruba o pedido", () => {
 test("cliente: telefone legível", () => {
   assert.equal(telefoneLegivel("5531912345678"), "(31) 91234-5678");
   assert.equal(telefoneLegivel(null), "");
+});
+
+test("eanDoSlug resolve o código de barras do produto pelo catálogo e mapa de fotos", () => {
+  assert.equal(eanDoSlug("oleo-elseve-extraordinario-100ml"), "7899026478909");
+  assert.equal(eanDoSlug("produto-inexistente-xyz"), null);
 });
