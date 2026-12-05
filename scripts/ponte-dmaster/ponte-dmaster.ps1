@@ -1,8 +1,10 @@
 ﻿#Requires -Version 5.1
 <#
-  Ponte DMaster PDV — União Farma Sabará (v1.1)
+  Ponte DMaster PDV — União Farma Sabará (v1.2)
   Servidor local (127.0.0.1:47821) que recebe os itens do painel /interno/separacao
   e digita os códigos de barras na janela do DMaster PDV simulando um leitor USB real.
+  v1.2: usa EnumWindows para listar todas as janelas visiveis (inclusive sub-janelas/PDV do MBHSist)
+        e prioriza correspondencia exata de titulo.
 #>
 
 [CmdletBinding()]
@@ -14,9 +16,35 @@ $ErrorActionPreference = "Stop"
 
 Add-Type @"
 using System;
+using System.Collections.Generic;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Text;
+
+public class JanelaInfo {
+  public int Pid;
+  public string Processo;
+  public string Titulo;
+  public long Handle;
+}
 
 public static class PonteWin32 {
+  public delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+
+  [DllImport("user32.dll")]
+  [return: MarshalAs(UnmanagedType.Bool)]
+  public static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
+
+  [DllImport("user32.dll")]
+  [return: MarshalAs(UnmanagedType.Bool)]
+  public static extern bool IsWindowVisible(IntPtr hWnd);
+
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+  public static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
+
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+  public static extern int GetWindowTextLength(IntPtr hWnd);
+
   [DllImport("user32.dll")]
   public static extern IntPtr GetForegroundWindow();
 
@@ -26,6 +54,10 @@ public static class PonteWin32 {
   [DllImport("user32.dll")]
   [return: MarshalAs(UnmanagedType.Bool)]
   public static extern bool SetForegroundWindow(IntPtr hWnd);
+
+  [DllImport("user32.dll")]
+  [return: MarshalAs(UnmanagedType.Bool)]
+  public static extern bool BringWindowToTop(IntPtr hWnd);
 
   [DllImport("user32.dll")]
   [return: MarshalAs(UnmanagedType.Bool)]
@@ -47,6 +79,34 @@ public static class PonteWin32 {
   public const byte VK_MULTIPLY = 0x6A;
   public const byte VK_X = 0x58;
   public const uint KEYEVENTF_KEYUP = 0x0002;
+
+  public static List<JanelaInfo> ListarTodasJanelasVisiveis() {
+    var resultado = new List<JanelaInfo>();
+    var processos = new Dictionary<int, string>();
+    foreach (var p in Process.GetProcesses()) {
+      try { processos[p.Id] = p.ProcessName; } catch { }
+    }
+    EnumWindows(delegate(IntPtr hWnd, IntPtr lParam) {
+      if (!IsWindowVisible(hWnd)) return true;
+      int len = GetWindowTextLength(hWnd);
+      if (len <= 0) return true;
+      var sb = new StringBuilder(len + 1);
+      GetWindowText(hWnd, sb, sb.Capacity);
+      string titulo = sb.ToString().Trim();
+      if (string.IsNullOrEmpty(titulo)) return true;
+      uint pid = 0;
+      GetWindowThreadProcessId(hWnd, out pid);
+      string nomeProc = processos.ContainsKey((int)pid) ? processos[(int)pid] : "";
+      resultado.Add(new JanelaInfo {
+        Pid = (int)pid,
+        Processo = nomeProc,
+        Titulo = titulo,
+        Handle = hWnd.ToInt64()
+      });
+      return true;
+    }, IntPtr.Zero);
+    return resultado;
+  }
 
   public static uint PidEmFoco() {
     IntPtr fg = GetForegroundWindow();
@@ -82,7 +142,7 @@ function Novo-TokenLocal {
 function Carregar-Config {
   $padrao = [ordered]@{
     token = Novo-TokenLocal
-    filtroJanela = "DMaster"
+    filtroJanela = "DMASTER"
     modoQuantidade = "repetir"
     atrasoEntreItensMs = 320
     atrasoEntreTeclasMs = 15
@@ -122,13 +182,15 @@ function Origem-Permitida([string]$origem) {
 }
 
 function Listar-JanelasAbertas {
+  $ignorados = @("Program Manager", "Microsoft Text Input Application", "Windows Input Experience")
   $lista = @()
-  foreach ($proc in (Get-Process | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero -and -not [string]::IsNullOrWhiteSpace($_.MainWindowTitle) })) {
+  foreach ($j in [PonteWin32]::ListarTodasJanelasVisiveis()) {
+    if ($j.Titulo -in $ignorados) { continue }
     $lista += [ordered]@{
-      pid = $proc.Id
-      processo = $proc.ProcessName
-      titulo = $proc.MainWindowTitle
-      handle = $proc.MainWindowHandle.ToInt64()
+      pid = $j.Pid
+      processo = $j.Processo
+      titulo = $j.Titulo
+      handle = $j.Handle
     }
   }
   return $lista
@@ -138,6 +200,13 @@ function Encontrar-JanelaDMaster([string]$filtro) {
   if ([string]::IsNullOrWhiteSpace($filtro)) { return $null }
   $termo = $filtro.Trim().ToLowerInvariant()
   $janelas = Listar-JanelasAbertas
+  # 1. Prioriza correspondencia EXATA de titulo (ex.: "DMASTER" nao confunde com "DMASTER Farma - Versao 4.6.5")
+  foreach ($j in $janelas) {
+    if ($j.titulo.Trim().ToLowerInvariant() -eq $termo) {
+      return $j
+    }
+  }
+  # 2. Senao, busca por trecho no titulo ou nome do processo
   foreach ($j in $janelas) {
     if ($j.titulo.ToLowerInvariant().Contains($termo) -or $j.processo.ToLowerInvariant().Contains($termo)) {
       return $j
@@ -191,14 +260,14 @@ $Listener.Start()
 
 Clear-Host
 Write-Host "============================================================" -ForegroundColor Cyan
-Write-Host "  PONTE DMASTER PDV - UNIAO FARMA SABARA (v1.1 ATIVA)" -ForegroundColor Cyan
+Write-Host "  PONTE DMASTER PDV - UNIAO FARMA SABARA (v1.2 ATIVA)" -ForegroundColor Cyan
 Write-Host "============================================================" -ForegroundColor Cyan
 Write-Host ""
 Write-Host "  Endereco local : $Prefixo" -ForegroundColor Green
 Write-Host "  Chave da ponte : $($Config.token)" -ForegroundColor Yellow
 Write-Host "  Janela alvo    : $($Config.filtroJanela)" -ForegroundColor White
 Write-Host "  Modo qtd       : $($Config.modoQuantidade)" -ForegroundColor White
-Write-Host "  Administrador  : $(if ($Admin) { 'SIM' } else { 'NAO (se o DMaster nao receber teclas, abra como Admin)' })" -ForegroundColor $(if ($Admin) { "Green" } else { "Yellow" })
+Write-Host "  Administrador  : $(if ($Admin) { 'SIM' } else { 'NAO' })" -ForegroundColor $(if ($Admin) { "Green" } else { "Yellow" })
 Write-Host ""
 Write-Host "  Mantenha esta janela minimizada enquanto usar o balcao." -ForegroundColor Gray
 Write-Host "  Aperte ESC durante um lancamento para interromper na hora." -ForegroundColor Gray
@@ -243,7 +312,7 @@ try {
         $autenticado = ($tokenInformado -eq $Config.token)
         Enviar-RespostaJson $res 200 @{
           ok = $true
-          versao = "1.1.0"
+          versao = "1.2.0"
           administrador = $Admin
           autenticado = $autenticado
           ocupado = $Ocupado
@@ -331,6 +400,7 @@ try {
           if ([PonteWin32]::IsIconic($hwnd)) {
             [void][PonteWin32]::ShowWindow($hwnd, [PonteWin32]::SW_RESTORE)
           }
+          [void][PonteWin32]::BringWindowToTop($hwnd)
           [void][PonteWin32]::SetForegroundWindow($hwnd)
           Start-Sleep -Milliseconds $Config.atrasoFocoMs
 
@@ -345,7 +415,7 @@ try {
             continue
           }
 
-          Write-Host "[$(Get-Date -Format 'HH:mm:ss')] Lancando pedido #$codigoPedido em '$($janela.titulo)' (PID $pidAlvo, $($itensEntrada.Count) item(ns))..." -ForegroundColor Green
+          Write-Host "[$(Get-Date -Format 'HH:mm:ss')] Lancando pedido #$codigoPedido em '$($janela.titulo)' (handle=$($janela.handle), PID $pidAlvo, $($itensEntrada.Count) item(ns))..." -ForegroundColor Green
 
           $lancados = 0
           $unidadesLancadas = 0
