@@ -1,10 +1,10 @@
 ﻿#Requires -Version 5.1
 <#
-  Ponte DMaster PDV — União Farma Sabará (v1.2)
+  Ponte DMaster PDV — União Farma Sabará (v1.3)
   Servidor local (127.0.0.1:47821) que recebe os itens do painel /interno/separacao
   e digita os códigos de barras na janela do DMaster PDV simulando um leitor USB real.
-  v1.2: usa EnumWindows para listar todas as janelas visiveis (inclusive sub-janelas/PDV do MBHSist)
-        e prioriza correspondencia exata de titulo.
+  v1.3: ativacao confiavel de janela com AttachThreadInput + ALT + espera inteligente (5s),
+        e keybd_event com scan code real via MapVirtualKey.
 #>
 
 [CmdletBinding()]
@@ -51,6 +51,13 @@ public static class PonteWin32 {
   [DllImport("user32.dll")]
   public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
 
+  [DllImport("kernel32.dll")]
+  public static extern uint GetCurrentThreadId();
+
+  [DllImport("user32.dll")]
+  [return: MarshalAs(UnmanagedType.Bool)]
+  public static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);
+
   [DllImport("user32.dll")]
   [return: MarshalAs(UnmanagedType.Bool)]
   public static extern bool SetForegroundWindow(IntPtr hWnd);
@@ -71,14 +78,20 @@ public static class PonteWin32 {
   public static extern short GetAsyncKeyState(int vKey);
 
   [DllImport("user32.dll")]
+  public static extern uint MapVirtualKey(uint uCode, uint uMapType);
+
+  [DllImport("user32.dll")]
   public static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
 
+  public const int SW_SHOW = 5;
   public const int SW_RESTORE = 9;
   public const int VK_ESCAPE = 0x1B;
+  public const byte VK_MENU = 0x12;
   public const byte VK_RETURN = 0x0D;
   public const byte VK_MULTIPLY = 0x6A;
   public const byte VK_X = 0x58;
   public const uint KEYEVENTF_KEYUP = 0x0002;
+  public const uint KEYEVENTF_EXTENDEDKEY = 0x0001;
 
   public static List<JanelaInfo> ListarTodasJanelasVisiveis() {
     var resultado = new List<JanelaInfo>();
@@ -116,10 +129,50 @@ public static class PonteWin32 {
     return pid;
   }
 
+  public static bool ForcarFocoJanela(IntPtr alvoHwnd) {
+    if (IsIconic(alvoHwnd)) {
+      ShowWindow(alvoHwnd, SW_RESTORE);
+    } else {
+      ShowWindow(alvoHwnd, SW_SHOW);
+    }
+
+    IntPtr fgHwnd = GetForegroundWindow();
+    uint fgPid = 0;
+    uint alvoPid = 0;
+    uint fgThread = fgHwnd != IntPtr.Zero ? GetWindowThreadProcessId(fgHwnd, out fgPid) : 0;
+    uint alvoThread = GetWindowThreadProcessId(alvoHwnd, out alvoPid);
+    uint minhaThread = GetCurrentThreadId();
+
+    bool anexouFg = false;
+    bool anexouAlvo = false;
+    try {
+      // Toque sintetico em ALT libera o ForegroundLock do Windows para SetForegroundWindow
+      keybd_event(VK_MENU, 0, KEYEVENTF_EXTENDEDKEY, UIntPtr.Zero);
+      keybd_event(VK_MENU, 0, KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP, UIntPtr.Zero);
+
+      if (fgThread != 0 && fgThread != minhaThread) {
+        anexouFg = AttachThreadInput(minhaThread, fgThread, true);
+      }
+      if (alvoThread != 0 && alvoThread != minhaThread && alvoThread != fgThread) {
+        anexouAlvo = AttachThreadInput(minhaThread, alvoThread, true);
+      }
+
+      BringWindowToTop(alvoHwnd);
+      SetForegroundWindow(alvoHwnd);
+    } finally {
+      if (anexouAlvo) AttachThreadInput(minhaThread, alvoThread, false);
+      if (anexouFg) AttachThreadInput(minhaThread, fgThread, false);
+    }
+
+    System.Threading.Thread.Sleep(250);
+    return PidEmFoco() == alvoPid;
+  }
+
   public static void EnviarTecla(byte vk, int pausaMs) {
-    keybd_event(vk, 0, 0, UIntPtr.Zero);
+    byte scan = (byte)MapVirtualKey(vk, 0);
+    keybd_event(vk, scan, 0, UIntPtr.Zero);
     if (pausaMs > 0) System.Threading.Thread.Sleep(pausaMs);
-    keybd_event(vk, 0, KEYEVENTF_KEYUP, UIntPtr.Zero);
+    keybd_event(vk, scan, KEYEVENTF_KEYUP, UIntPtr.Zero);
   }
 }
 "@
@@ -146,7 +199,7 @@ function Carregar-Config {
     modoQuantidade = "repetir"
     atrasoEntreItensMs = 320
     atrasoEntreTeclasMs = 15
-    atrasoFocoMs = 420
+    atrasoFocoMs = 300
   }
   if (Test-Path -LiteralPath $ArquivoConfig) {
     try {
@@ -200,19 +253,21 @@ function Encontrar-JanelaDMaster([string]$filtro) {
   if ([string]::IsNullOrWhiteSpace($filtro)) { return $null }
   $termo = $filtro.Trim().ToLowerInvariant()
   $janelas = Listar-JanelasAbertas
-  # 1. Prioriza correspondencia EXATA de titulo (ex.: "DMASTER" nao confunde com "DMASTER Farma - Versao 4.6.5")
   foreach ($j in $janelas) {
     if ($j.titulo.Trim().ToLowerInvariant() -eq $termo) {
       return $j
     }
   }
-  # 2. Senao, busca por trecho no titulo ou nome do processo
   foreach ($j in $janelas) {
     if ($j.titulo.ToLowerInvariant().Contains($termo) -or $j.processo.ToLowerInvariant().Contains($termo)) {
       return $j
     }
   }
   return $null
+}
+
+function Nome-ProcessoPorPid([uint32]$pidNum) {
+  try { return (Get-Process -Id $pidNum -ErrorAction Stop).ProcessName } catch { return "desconhecido" }
 }
 
 function Esc-Pressionado {
@@ -222,11 +277,11 @@ function Esc-Pressionado {
 function Digitar-SequenciaHardware([string]$texto, [int]$atrasoTeclaMs) {
   foreach ($ch in $texto.ToCharArray()) {
     if ($ch -ge '0' -and $ch -le '9') {
-      [PonteWin32]::EnviarTecla([byte][int]$ch, 5)
+      [PonteWin32]::EnviarTecla([byte][int]$ch, 6)
     } elseif ($ch -eq 'x' -or $ch -eq 'X') {
-      [PonteWin32]::EnviarTecla([PonteWin32]::VK_X, 5)
+      [PonteWin32]::EnviarTecla([PonteWin32]::VK_X, 6)
     } elseif ($ch -eq '*') {
-      [PonteWin32]::EnviarTecla([PonteWin32]::VK_MULTIPLY, 5)
+      [PonteWin32]::EnviarTecla([PonteWin32]::VK_MULTIPLY, 6)
     }
     Start-Sleep -Milliseconds $atrasoTeclaMs
   }
@@ -260,7 +315,7 @@ $Listener.Start()
 
 Clear-Host
 Write-Host "============================================================" -ForegroundColor Cyan
-Write-Host "  PONTE DMASTER PDV - UNIAO FARMA SABARA (v1.2 ATIVA)" -ForegroundColor Cyan
+Write-Host "  PONTE DMASTER PDV - UNIAO FARMA SABARA (v1.3 ATIVA)" -ForegroundColor Cyan
 Write-Host "============================================================" -ForegroundColor Cyan
 Write-Host ""
 Write-Host "  Endereco local : $Prefixo" -ForegroundColor Green
@@ -312,7 +367,7 @@ try {
         $autenticado = ($tokenInformado -eq $Config.token)
         Enviar-RespostaJson $res 200 @{
           ok = $true
-          versao = "1.2.0"
+          versao = "1.3.0"
           administrador = $Admin
           autenticado = $autenticado
           ocupado = $Ocupado
@@ -397,16 +452,22 @@ try {
         try {
           $hwnd = [IntPtr]::new([long]$janela.handle)
           $pidAlvo = [uint32]$janela.pid
-          if ([PonteWin32]::IsIconic($hwnd)) {
-            [void][PonteWin32]::ShowWindow($hwnd, [PonteWin32]::SW_RESTORE)
-          }
-          [void][PonteWin32]::BringWindowToTop($hwnd)
-          [void][PonteWin32]::SetForegroundWindow($hwnd)
-          Start-Sleep -Milliseconds $Config.atrasoFocoMs
 
-          $pidFoco = [PonteWin32]::PidEmFoco()
-          if ($pidFoco -ne $pidAlvo) {
-            Write-Host "[$(Get-Date -Format 'HH:mm:ss')] Nao conseguiu focar PID $pidAlvo ('$($janela.titulo)'). Foco atual: PID $pidFoco. Admin=$Admin" -ForegroundColor Yellow
+          $focou = [PonteWin32]::ForcarFocoJanela($hwnd)
+          if (-not $focou) {
+            # Espera ate 5s caso o operador clique no DMASTER na barra de tarefas
+            Write-Host "[$(Get-Date -Format 'HH:mm:ss')] Aguardando foco em '$($janela.titulo)' (PID $pidAlvo)..." -ForegroundColor Yellow
+            for ($t = 0; $t -lt 30; $t++) {
+              if (Esc-Pressionado) { break }
+              if ([PonteWin32]::PidEmFoco() -eq $pidAlvo) { $focou = $true; break }
+              Start-Sleep -Milliseconds 150
+            }
+          }
+
+          if (-not $focou) {
+            $pidFoco = [PonteWin32]::PidEmFoco()
+            $nomeFoco = Nome-ProcessoPorPid $pidFoco
+            Write-Host "[$(Get-Date -Format 'HH:mm:ss')] Nao conseguiu focar PID $pidAlvo ('$($janela.titulo)'). Foco atual: PID $pidFoco ($nomeFoco). Admin=$Admin" -ForegroundColor Yellow
             Enviar-RespostaJson $res 409 @{
               ok = $false
               erro = "nao_focou_janela"
@@ -415,6 +476,7 @@ try {
             continue
           }
 
+          Start-Sleep -Milliseconds $Config.atrasoFocoMs
           Write-Host "[$(Get-Date -Format 'HH:mm:ss')] Lancando pedido #$codigoPedido em '$($janela.titulo)' (handle=$($janela.handle), PID $pidAlvo, $($itensEntrada.Count) item(ns))..." -ForegroundColor Green
 
           $lancados = 0
