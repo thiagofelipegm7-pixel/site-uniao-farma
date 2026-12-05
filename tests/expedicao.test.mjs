@@ -88,6 +88,8 @@ test("gerarHtmlEtiquetaSacola gera layout 80mm, escapa HTML e exibe flags e nota
   assert.ok(html.includes("ENTREGA"));
   assert.ok(html.includes("MAQUININHA"));
   assert.ok(html.includes("RECOLHER RECEITA"));
+  assert.ok(!html.includes("TROCO"));
+  assert.ok(!html.includes("GELADEIRA"));
   assert.ok(html.includes("[SUBSTITUÍDO (Tylenol 750mg)]"));
   assert.ok(html.includes("124,90"));
   assert.ok(!html.includes("<Balcão>"));
@@ -180,6 +182,11 @@ test("gerarHtmlEtiquetaSacola exibe e escapa dados do cliente quando informados"
   assert.ok(html.includes("Ana &lt;VIP&gt;"));
   assert.ok(html.includes("Rua A, 10 &amp; Fundos"));
   assert.ok(html.includes("Só Entregar"));
+  assert.ok(!html.includes('<section class="flags">'));
+  assert.ok(!html.includes("Maquininha"));
+  assert.ok(!html.includes("Troco"));
+  assert.ok(!html.includes("Recolher receita"));
+  assert.ok(!html.includes("Geladeira"));
 });
 
 test("linkItemEmFalta, linkWhatsappCliente e proximaEtapaSeparacao funcionam corretamente", () => {
