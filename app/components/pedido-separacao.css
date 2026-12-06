@@ -364,35 +364,74 @@ html body .pvenda-card .pvenda-imprimir.pvenda-imprimir:hover { text-decoration:
   .pvenda-card--imprimir .pvenda-imprimir { display: none !important; }
 }
 
-/* --- Layout guiado "Dia 1 / estilo iFood Gestor" — paleta limpa, calma e profissional --- */
+/* --- Layout guiado — hierarquia visual 60-30-10 limpa e organizada --- */
 .sep-pagina {
-  padding-top: 1rem;
-  padding-bottom: 1.5rem;
+  padding: 1rem 1.15rem 1.75rem;
+  border-radius: 18px;
+  background: #f1f5f9;
   color: #0f172a;
 }
 
 .sep-topo {
+  display: grid;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+  padding: 0.9rem 1.1rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+}
+.sep-topo-linha1 {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
-  margin-bottom: 1rem;
 }
-.sep-topo-esq {
+.sep-topo-linha2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.85rem 1.25rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid #f1f5f9;
+}
+.sep-nav-secao {
+  display: grid;
+  gap: 0.3rem;
+}
+.sep-nav-rotulo {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #64748b;
+}
+.sep-ferramentas-grupo {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.875rem;
+  gap: 0.45rem;
 }
 .sep-topo h1 {
   margin: 0;
-  font-size: 1.375rem;
-  font-weight: 600;
+  font-size: 1.3rem;
+  font-weight: 700;
   letter-spacing: -0.02em;
   color: #0f172a;
 }
-.sep-abas-principais,
+.sep-abas-principais {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0.25rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #f1f5f9;
+}
 .sep-topo-acoes {
   display: flex;
   flex-wrap: wrap;
@@ -400,31 +439,56 @@ html body .pvenda-card .pvenda-imprimir.pvenda-imprimir:hover { text-decoration:
   gap: 0.45rem;
 }
 
-/* Chips do topo: limpos, borda definida, ativo em azul forte */
-html body .sep-pagina .fila-chip.fila-chip {
-  min-height: 2.75rem;
-  padding: 0 1rem;
-  border: 1.5px solid #cbd5e1;
-  border-radius: 999px;
-  background: #ffffff !important;
-  color: #1e293b !important;
+/* Abas segmentadas limpas dentro da barra + chips de ação do topo */
+html body .sep-pagina .sep-abas-principais .fila-chip.fila-chip {
+  min-height: 2.3rem;
+  padding: 0 0.85rem;
+  border: 0;
+  border-radius: 9px;
+  background: transparent !important;
+  color: #475569 !important;
   font: inherit;
-  font-size: 0.85rem;
+  font-size: 0.83rem;
+  font-weight: 600;
+  box-shadow: none;
+  transition: background-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+}
+html body .sep-pagina .sep-abas-principais .fila-chip.fila-chip:hover {
+  background: rgba(255, 255, 255, 0.7) !important;
+  color: #0f172a !important;
+  text-decoration: none;
+}
+html body .sep-pagina .sep-abas-principais .fila-chip.fila-chip.is-ativo {
+  background: #ffffff !important;
+  color: #0f172a !important;
   font-weight: 700;
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
-  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
+}
+
+html body .sep-pagina .fila-chip.fila-chip {
+  min-height: 2.45rem;
+  padding: 0 0.9rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  background: #ffffff !important;
+  color: #334155 !important;
+  font: inherit;
+  font-size: 0.83rem;
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
 }
 html body .sep-pagina .fila-chip.fila-chip:hover {
-  background: #eff6ff !important;
-  border-color: #60a5fa;
-  color: #1d4ed8 !important;
+  background: #f8fafc !important;
+  border-color: #94a3b8;
+  color: #0f172a !important;
   text-decoration: none;
 }
 html body .sep-pagina .fila-chip.fila-chip.is-ativo {
   border-color: #1d4ed8;
   background: #1d4ed8 !important;
   color: #ffffff !important;
-  box-shadow: 0 3px 10px rgba(29, 78, 216, 0.28);
+  box-shadow: 0 2px 6px rgba(29, 78, 216, 0.24);
 }
 
 .sep-ajustes-painel {
@@ -434,10 +498,10 @@ html body .sep-pagina .fila-chip.fila-chip.is-ativo {
   gap: 0.65rem;
   margin-bottom: 1rem;
   padding: 0.95rem 1.1rem;
-  border: 1.5px solid #cbd5e1;
+  border: 1px solid #e2e8f0;
   border-radius: 14px;
   background: #ffffff;
-  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.08);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
 }
 .fila-atendente-campo {
   display: inline-flex;
@@ -552,56 +616,116 @@ html body .sep-detalhe-card .sep-voltar-mobile.sep-voltar-mobile {
 .sep-filtros-rapidos {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.35rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+.sep-filtros-grupo {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.15rem;
+  padding: 0.2rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #f1f5f9;
 }
 html body .sep-filtros-rapidos .sep-filtro-pill.sep-filtro-pill {
-  min-height: 2.25rem;
-  padding: 0 0.7rem;
-  border: 1px solid #e2e8f0;
-  border-radius: 999px;
-  background: #f8fafc !important;
+  min-height: 2rem;
+  padding: 0 0.62rem;
+  border: 0;
+  border-radius: 7px;
+  background: transparent !important;
   color: #475569 !important;
   font: inherit;
-  font-size: 0.78rem;
+  font-size: 0.76rem;
   font-weight: 600;
   cursor: pointer;
   box-shadow: none;
 }
 html body .sep-filtros-rapidos .sep-filtro-pill.sep-filtro-pill:hover {
-  background: #f1f5f9 !important;
+  background: rgba(255, 255, 255, 0.75) !important;
   color: #0f172a !important;
 }
 html body .sep-filtros-rapidos .sep-filtro-pill.sep-filtro-atraso.sep-filtro-atraso {
-  border-color: #f59e0b;
-  background: #fef3c7 !important;
-  color: #92400e !important;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border: 1px solid #fca5a5;
+  border-radius: 8px;
+  background: #ffffff !important;
+  color: #b91c1c !important;
+}
+html body .sep-filtros-rapidos .sep-filtro-pill.sep-filtro-atraso.sep-filtro-atraso::before {
+  content: "";
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 999px;
+  background: #dc2626;
+  flex: none;
+}
+html body .sep-filtros-rapidos .sep-filtro-pill.sep-filtro-atraso.sep-filtro-atraso:hover {
+  background: #fef2f2 !important;
+  border-color: #f87171;
+  color: #991b1b !important;
 }
 html body .sep-filtros-rapidos .sep-filtro-pill.is-ativo.is-ativo {
   border-color: #1d4ed8;
   background: #1d4ed8 !important;
   color: #ffffff !important;
 }
+html body .sep-filtros-rapidos .sep-filtro-pill.sep-filtro-atraso.is-ativo.is-ativo {
+  border-color: #dc2626;
+  background: #dc2626 !important;
+  color: #ffffff !important;
+}
+html body .sep-filtros-rapidos .sep-filtro-pill.sep-filtro-atraso.is-ativo.is-ativo::before {
+  background: #ffffff;
+}
 
-/* Badges SLA com alto contraste */
-.sep-pagina .pvenda-sla {
-  padding: 0.2rem 0.55rem;
-  border-radius: 999px;
+/* Badges SLA discretas e nítidas na fila — cor só comunica status sem poluir */
+html body .sep-pagina .pvenda-sla.pvenda-sla {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.16rem 0.48rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  background: #f8fafc !important;
+  color: #475569 !important;
   font-size: 0.72rem;
-  font-weight: 700;
-  background: #e2e8f0;
-  color: #334155;
+  font-weight: 600;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
   box-shadow: none;
 }
-.sep-pagina .pvenda-sla-atencao {
-  background: #fef3c7;
-  color: #92400e;
-  border: 1px solid #f59e0b;
+html body .sep-pagina .pvenda-sla.pvenda-sla::before {
+  content: "";
+  width: 0.38rem;
+  height: 0.38rem;
+  border-radius: 999px;
+  background: #94a3b8;
+  flex: none;
 }
-.sep-pagina .pvenda-sla-atrasado {
-  background: #fee2e2;
-  color: #b91c1c;
-  border: 1px solid #f87171;
-  border-left: 4px solid #dc2626;
+html body .sep-pagina .pvenda-sla.pvenda-sla-atencao {
+  border-color: #fed7aa;
+  background: #fff7ed !important;
+  color: #c2410c !important;
+  box-shadow: none;
+}
+html body .sep-pagina .pvenda-sla.pvenda-sla-atencao::before {
+  background: #ea580c;
+}
+html body .sep-pagina .pvenda-sla.pvenda-sla-atrasado {
+  border-color: #fecaca;
+  border-left: 1px solid #fecaca;
+  background: #fef2f2 !important;
+  color: #b91c1c !important;
+  box-shadow: none;
+}
+html body .sep-pagina .pvenda-sla.pvenda-sla-atrasado::before {
+  background: #dc2626;
 }
 
 .sep-fila-lista {
@@ -650,19 +774,22 @@ html body .sep-fila-lista .fila-item-compacto.is-selecionado.is-selecionado {
   font-weight: 700;
   color: #0f172a;
 }
-.sep-mini-modo {
-  padding: 0.15rem 0.55rem;
-  border: 1px solid #93c5fd;
-  border-radius: 999px;
-  background: #dbeafe;
-  color: #1d4ed8;
+html body .sep-pagina .sep-mini-modo.sep-mini-modo {
+  padding: 0.14rem 0.48rem;
+  border: 1px solid #bfdbfe;
+  border-radius: 6px;
+  background: #eff6ff !important;
+  color: #1d4ed8 !important;
   font-size: 0.7rem;
   font-weight: 700;
+  letter-spacing: 0.01em;
+  box-shadow: none;
 }
-.sep-mini-entrega {
-  border-color: #4ade80;
-  background: #dcfce7;
-  color: #15803d;
+html body .sep-pagina .sep-mini-modo.sep-mini-entrega {
+  border-color: #bbf7d0;
+  background: #f0fdf4 !important;
+  color: #15803d !important;
+  box-shadow: none;
 }
 .fila-item-linha2 {
   font-size: 0.8125rem;
@@ -678,6 +805,34 @@ html body .sep-fila-lista .fila-item-compacto.is-selecionado.is-selecionado {
   font-weight: 600;
   color: #0f172a;
   font-variant-numeric: tabular-nums;
+}
+.sep-fila-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  margin-top: 0.1rem;
+}
+.sep-tag-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.1rem 0.42rem;
+  border-radius: 5px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+.sep-tag-pronto {
+  background: #dcfce7;
+  color: #15803d;
+}
+.sep-tag-aguardando {
+  background: #ffedd5;
+  color: #c2410c;
+}
+.sep-tag-pdv {
+  background: #dbeafe;
+  color: #1d4ed8;
 }
 .sep-fila-alertas {
   font-size: 0.72rem;
@@ -700,6 +855,13 @@ html body .sep-fila-lista .fila-item-compacto.is-selecionado.is-selecionado {
   gap: 0.25rem;
   padding-bottom: 0.875rem;
   border-bottom: 1px solid #f1f5f9;
+}
+.sep-detalhe-titulo-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
 }
 .sep-detalhe-titulo {
   display: flex;
@@ -747,13 +909,14 @@ html body .sep-fila-lista .fila-item-compacto.is-selecionado.is-selecionado {
   gap: 0.45rem;
 }
 .sep-alerta-amarelo {
-  padding: 0.48rem 0.85rem;
-  border: 1.5px solid #f59e0b;
+  padding: 0.48rem 0.9rem;
+  border: 0;
   border-radius: 10px;
-  background: #fef3c7;
-  color: #92400e;
+  background: #ea580c;
+  color: #ffffff;
   font-size: 0.85rem;
   font-weight: 700;
+  box-shadow: 0 2px 8px rgba(234, 88, 12, 0.28);
 }
 .sep-alerta-erro {
   padding: 0.45rem 0.8rem;
@@ -824,19 +987,20 @@ html body .sep-fila-lista .fila-item-compacto.is-selecionado.is-selecionado {
 }
 html body .sep-detalhe-card .sep-scanner-ok-btn.sep-scanner-ok-btn {
   min-height: 2.75rem;
-  padding: 0 1.1rem;
-  border: 0;
+  padding: 0 1.05rem;
+  border: 1px solid #cbd5e1;
   border-radius: 10px;
-  background: #2563eb !important;
-  color: #ffffff !important;
+  background: #f8fafc !important;
+  color: #0f172a !important;
   font: inherit;
   font-size: 0.85rem;
-  font-weight: 700;
+  font-weight: 600;
   cursor: pointer;
-  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.24);
+  box-shadow: none;
 }
 html body .sep-detalhe-card .sep-scanner-ok-btn.sep-scanner-ok-btn:hover {
-  background: #1d4ed8 !important;
+  background: #e2e8f0 !important;
+  border-color: #94a3b8;
 }
 
 .pvenda-scanner-ok,
@@ -1145,8 +1309,28 @@ html body .sep-detalhe-card .pvenda-mini-btn.pvenda-mini-btn:hover {
 }
 .sep-rodape-risco {
   display: flex;
-  justify-content: flex-end;
-  padding-top: 0.25rem;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-top: 0.45rem;
+  border-top: 1px solid #f1f5f9;
+}
+html body .sep-detalhe-card .sep-btn-concluir-texto.sep-btn-concluir-texto {
+  min-height: 2.5rem;
+  padding: 0 0.95rem;
+  border: 1px solid #86efac;
+  border-radius: 10px;
+  background: #f0fdf4 !important;
+  color: #15803d !important;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+html body .sep-detalhe-card .sep-btn-concluir-texto.sep-btn-concluir-texto:hover {
+  background: #dcfce7 !important;
+  border-color: #4ade80;
 }
 html body .sep-detalhe-card .sep-btn-cancelar-texto.sep-btn-cancelar-texto {
   min-height: 2.5rem;
@@ -1325,15 +1509,32 @@ html body .sep-lote-painel .sep-lote-baixa-btn.sep-lote-baixa-btn:hover {
 html body .sep-detalhe-card .sep-link-falta.sep-link-falta {
   color: #b45309 !important;
 }
-html body .sep-pagina .fila-chip.sep-chip-alerta.sep-chip-alerta {
-  border-color: #fde68a;
-  background: #fffbeb !important;
-  color: #92400e !important;
+html body .sep-pagina .sep-abas-principais .fila-chip.sep-chip-alerta.sep-chip-alerta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  background: transparent !important;
+  color: #475569 !important;
 }
-html body .sep-pagina .fila-chip.sep-chip-alerta.is-ativo.is-ativo {
-  border-color: #0f172a;
-  background: #0f172a !important;
-  color: #ffffff !important;
+html body .sep-pagina .sep-abas-principais .fila-chip.sep-chip-alerta.sep-chip-alerta::before {
+  content: "";
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 999px;
+  background: #f97316;
+  flex: none;
+}
+html body .sep-pagina .sep-abas-principais .fila-chip.sep-chip-alerta.sep-chip-alerta:hover {
+  background: rgba(255, 255, 255, 0.7) !important;
+  color: #0f172a !important;
+}
+html body .sep-pagina .sep-abas-principais .fila-chip.sep-chip-alerta.is-ativo.is-ativo {
+  background: #ffffff !important;
+  color: #0f172a !important;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
+}
+html body .sep-pagina .sep-abas-principais .fila-chip.sep-chip-alerta.is-ativo.is-ativo::before {
+  background: #f97316;
 }
 
 /* Zoom na foto do produto (Lightbox limpo) */
@@ -1479,32 +1680,87 @@ html body .sep-topo .sep-btn-novo-pedido.sep-btn-novo-pedido:hover {
   background: #15803d !important;
   border-color: #15803d;
 }
-.sep-novo-modal {
+.sep-pagina .pvenda-modal.sep-novo-modal {
   width: min(44rem, 100%);
   max-height: 90vh;
-  overflow-y: auto;
-  display: grid;
-  gap: 1rem;
+  padding: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  border-radius: 18px;
   text-align: left;
 }
 .sep-novo-topo {
+  flex: none;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 0.75rem;
-  padding-bottom: 0.75rem;
+  padding: 1.15rem 1.35rem 1rem;
   border-bottom: 1px solid #e2e8f0;
+  background: #ffffff;
 }
 .sep-novo-topo h2 {
   margin: 0 0 0.2rem;
-  font-size: 1.2rem;
+  font-size: 1.25rem;
+  font-weight: 700;
   color: #0f172a;
+}
+html body .sep-novo-modal .sep-novo-fechar.sep-novo-fechar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #f8fafc !important;
+  color: #475569 !important;
+  font-size: 1rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+html body .sep-novo-modal .sep-novo-fechar.sep-novo-fechar:hover {
+  background: #e2e8f0 !important;
+  color: #0f172a !important;
+}
+.sep-novo-corpo {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 1.1rem 1.35rem;
+  display: grid;
+  gap: 0.9rem;
+  background: #f1f5f9;
 }
 .sep-novo-secao {
   display: grid;
-  gap: 0.65rem;
-  padding-bottom: 0.85rem;
-  border-bottom: 1px solid #f1f5f9;
+  gap: 0.75rem;
+  padding: 1rem 1.1rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+.sep-novo-secao-titulo {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: #0f172a;
+}
+.sep-novo-passo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.45rem;
+  height: 1.45rem;
+  border-radius: 999px;
+  background: #1d4ed8;
+  color: #ffffff;
+  font-size: 0.76rem;
+  font-weight: 700;
 }
 .sep-novo-campo {
   display: grid;
@@ -1654,11 +1910,52 @@ html body .sep-novo-modal .sep-novo-resultado-btn.sep-novo-resultado-btn:hover {
   min-height: 2.55rem;
 }
 .sep-novo-rodape {
+  flex: none;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
+  padding: 1rem 1.35rem;
+  border-top: 1px solid #e2e8f0;
+  background: #ffffff;
+}
+.sep-novo-rodape-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+html body .sep-novo-modal .sep-novo-cancelar.sep-novo-cancelar {
+  min-height: 2.75rem;
+  padding: 0 1.1rem;
+  border: 1.5px solid #cbd5e1;
+  border-radius: 10px;
+  background: #ffffff !important;
+  color: #334155 !important;
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+html body .sep-novo-modal .sep-novo-cancelar.sep-novo-cancelar:hover {
+  background: #f1f5f9 !important;
+}
+html body .sep-novo-modal .sep-novo-salvar.sep-novo-salvar {
+  min-height: 2.75rem;
+  padding: 0 1.4rem;
+  border: 0;
+  border-radius: 10px;
+  background: #16a34a !important;
+  color: #ffffff !important;
+  font: inherit;
+  font-size: 0.92rem;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 3px 10px rgba(22, 163, 74, 0.28);
+}
+html body .sep-novo-modal .sep-novo-salvar.sep-novo-salvar:hover {
+  background: #15803d !important;
 }
 .sep-novo-totais {
   display: flex;

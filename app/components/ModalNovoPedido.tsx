@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { FORMAS_PAGAMENTO_CLIENTE } from "../cliente-pedido";
+import { FORMAS_PAGAMENTO_CLIENTE, telefoneLegivel, valorPagoDoPagamento } from "../cliente-pedido";
+import type { PreVendaOperacional } from "./PreVendasPainel";
 
 type ItemCatalogoBusca = {
   slug: string;
@@ -43,10 +44,12 @@ function parseReaisCentavos(texto: string): number | null {
 
 export default function ModalNovoPedido({
   aberto,
+  pedidoEditando,
   aoFechar,
   aoCriar,
 }: {
   aberto: boolean;
+  pedidoEditando?: PreVendaOperacional | null;
   aoFechar: () => void;
   aoCriar: (id: string, codigo: string) => void;
 }) {
@@ -77,20 +80,86 @@ export default function ModalNovoPedido({
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState("");
   const buscaRef = useRef<HTMLInputElement>(null);
+  const aoFecharRef = useRef(aoFechar);
+  aoFecharRef.current = aoFechar;
 
   useEffect(() => {
     if (!aberto) return;
     setErro("");
+    if (pedidoEditando) {
+      setModo(pedidoEditando.modo);
+      setUnidade(
+        pedidoEditando.unidade === "fatima" || pedidoEditando.unidade === "itacolomi" ? pedidoEditando.unidade : "nacoes",
+      );
+      setItens(
+        pedidoEditando.itens.map((it, idx) => ({
+          chave: `edit-${idx}-${it.nome}`,
+          nome: it.nome,
+          quantidade: it.quantidade,
+          precoCentavos: it.precoCentavos,
+          ...(it.ean ? { ean: it.ean } : {}),
+        })),
+      );
+      setNomeCliente(pedidoEditando.cliente?.nome ?? "");
+      setTelefone(telefoneLegivel(pedidoEditando.cliente?.telefone ?? null));
+      const endBruto = pedidoEditando.cliente?.endereco ?? "";
+      const bairroAchado = BAIRROS_TAXA.find((b) =>
+        endBruto.toLowerCase().endsWith(`, ${b.bairro.toLowerCase()}`) || endBruto.toLowerCase() === b.bairro.toLowerCase(),
+      );
+      if (bairroAchado) {
+        setBairro(bairroAchado.bairro);
+        const ruaLimpa = endBruto.replace(new RegExp(`,?\\s*${bairroAchado.bairro}$`, "i"), "").trim();
+        setRua(ruaLimpa);
+        setOutroBairro("");
+        setTaxaManual("");
+      } else if (pedidoEditando.modo === "casa" && (pedidoEditando.taxaEntregaCentavos ?? 0) > 0) {
+        const porTaxa = BAIRROS_TAXA.find((b) => b.taxaCentavos === pedidoEditando.taxaEntregaCentavos);
+        if (porTaxa) {
+          setBairro(porTaxa.bairro);
+          setRua(endBruto);
+          setOutroBairro("");
+          setTaxaManual("");
+        } else {
+          setBairro("__outro__");
+          setRua(endBruto);
+          setOutroBairro("");
+          setTaxaManual(((pedidoEditando.taxaEntregaCentavos ?? 0) / 100).toFixed(2).replace(".", ","));
+        }
+      } else {
+        setBairro("Nações Unidas");
+        setRua(endBruto);
+        setOutroBairro("");
+        setTaxaManual("");
+      }
+      const pg = pedidoEditando.cliente?.pagamento ?? "";
+      const formaAchada = FORMAS_PAGAMENTO_CLIENTE.find((f) => pg.toLowerCase().startsWith(f.toLowerCase())) ?? "Pix";
+      setPagamento(formaAchada);
+      const valorNota = valorPagoDoPagamento(pg);
+      if (formaAchada === "Dinheiro" && valorNota) {
+        setTrocoTipo("para");
+        setTrocoParaTexto((valorNota / 100).toFixed(2).replace(".", ","));
+      } else {
+        setTrocoTipo("sem");
+        setTrocoParaTexto("");
+      }
+      setComReceita(Boolean(pedidoEditando.alertasFarmacia?.receita));
+      setBusca("");
+      setResultados([]);
+    } else {
+      limparFormulario();
+    }
     const timer = window.setTimeout(() => buscaRef.current?.focus(), 60);
+    return () => window.clearTimeout(timer);
+  }, [aberto, pedidoEditando]);
+
+  useEffect(() => {
+    if (!aberto) return;
     const aoEsc = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !salvando) aoFechar();
+      if (e.key === "Escape" && !salvando) aoFecharRef.current();
     };
     window.addEventListener("keydown", aoEsc);
-    return () => {
-      window.clearTimeout(timer);
-      window.removeEventListener("keydown", aoEsc);
-    };
-  }, [aberto, salvando, aoFechar]);
+    return () => window.removeEventListener("keydown", aoEsc);
+  }, [aberto, salvando]);
 
   useEffect(() => {
     if (!aberto) return;
@@ -235,10 +304,12 @@ export default function ModalNovoPedido({
     setErro("");
     try {
       const bairroFinal = bairro === "__outro__" ? outroBairro.trim() : bairro;
+      const editando = Boolean(pedidoEditando);
       const resp = await fetch("/api/interno/pre-vendas", {
-        method: "POST",
+        method: editando ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          ...(editando && pedidoEditando ? { acao: "editar", id: pedidoEditando.id } : {}),
           unidade,
           modo,
           comReceita,
@@ -260,14 +331,16 @@ export default function ModalNovoPedido({
         }),
       });
       const dados = await resp.json().catch(() => null) as { ok?: boolean; id?: string; codigo?: string; mensagem?: string } | null;
-      if (!resp.ok || !dados?.ok || !dados.id || !dados.codigo) {
-        setErro(dados?.mensagem ?? "Não foi possível criar o pedido.");
+      const idFinal = dados?.id ?? pedidoEditando?.id;
+      const codigoFinal = dados?.codigo ?? pedidoEditando?.codigo;
+      if (!resp.ok || !dados?.ok || !idFinal || !codigoFinal) {
+        setErro(dados?.mensagem ?? (editando ? "Não foi possível salvar as alterações." : "Não foi possível criar o pedido."));
         return;
       }
       limparFormulario();
-      aoCriar(dados.id, dados.codigo);
+      aoCriar(idFinal, codigoFinal);
     } catch {
-      setErro("Falha de conexão ao criar o pedido. Tente novamente.");
+      setErro("Falha de conexão ao salvar o pedido. Tente novamente.");
     } finally {
       setSalvando(false);
     }
@@ -286,18 +359,24 @@ export default function ModalNovoPedido({
       <form className="pvenda-modal sep-novo-modal" onSubmit={(e) => void salvarPedido(e)}>
         <div className="sep-novo-topo">
           <div>
-            <h2 id="novo-pedido-titulo">Criar novo pedido</h2>
-            <p className="sep-detalhe-sub">O pedido entra direto em 1. Separar com etiqueta 80mm e envio ao DMaster.</p>
+            <h2 id="novo-pedido-titulo">{pedidoEditando ? `Editar pedido #${pedidoEditando.codigo}` : "Criar novo pedido"}</h2>
+            <p className="sep-detalhe-sub">
+              {pedidoEditando
+                ? "Altere produtos, endereço, pagamento ou troco sem precisar cancelar o pedido."
+                : "Entra direto na fila com etiqueta 80mm e lançamento no DMaster."}
+            </p>
           </div>
-          <button type="button" className="fila-chip" onClick={aoFechar} disabled={salvando}>
-            Fechar
+          <button type="button" className="sep-novo-fechar" onClick={aoFechar} disabled={salvando} aria-label="Fechar">
+            ✕
           </button>
         </div>
 
+        <div className="sep-novo-corpo">
         {/* 1. Produtos */}
         <section className="sep-novo-secao">
+          <h3 className="sep-novo-secao-titulo"><span className="sep-novo-passo">1</span> Produtos do pedido</h3>
           <label className="sep-novo-campo">
-            <span>1. Produtos do pedido</span>
+            <span className="pvendas-sr">Buscar produto</span>
             <input
               ref={buscaRef}
               type="search"
@@ -380,9 +459,10 @@ export default function ModalNovoPedido({
 
         {/* 2. Entrega ou Retirada */}
         <section className="sep-novo-secao">
+          <h3 className="sep-novo-secao-titulo"><span className="sep-novo-passo">2</span> Entrega ou retirada</h3>
           <div className="sep-novo-grade-2">
             <div className="sep-novo-campo">
-              <span>2. Como vai receber</span>
+              <span>Como vai receber</span>
               <div className="sep-novo-pills" role="group" aria-label="Tipo de pedido">
                 <button type="button" className={modo === "casa" ? "fila-chip is-ativo" : "fila-chip"} onClick={() => setModo("casa")}>
                   Entrega
@@ -438,9 +518,10 @@ export default function ModalNovoPedido({
 
         {/* 3. Cliente e Pagamento */}
         <section className="sep-novo-secao">
+          <h3 className="sep-novo-secao-titulo"><span className="sep-novo-passo">3</span> Cliente e pagamento</h3>
           <div className="sep-novo-grade-2">
             <label className="sep-novo-campo">
-              <span>3. Nome do cliente</span>
+              <span>Nome do cliente</span>
               <input type="text" value={nomeCliente} onChange={(e) => setNomeCliente(e.target.value)} placeholder="Nome (opcional)" />
             </label>
             <label className="sep-novo-campo">
@@ -496,6 +577,7 @@ export default function ModalNovoPedido({
         </section>
 
         {erro ? <p className="pvendas-erro" role="alert">{erro}</p> : null}
+        </div>
 
         <div className="sep-novo-rodape">
           <div className="sep-novo-totais">
@@ -503,12 +585,12 @@ export default function ModalNovoPedido({
             {modo === "casa" ? <span>Entrega: {dinheiro(taxaCentavos)}</span> : null}
             <strong>Total: {dinheiro(totalCentavos)}</strong>
           </div>
-          <div className="pvendas-modal-acoes">
-            <button type="button" className="pvendas-modal-voltar" onClick={aoFechar} disabled={salvando}>
+          <div className="sep-novo-rodape-acoes">
+            <button type="button" className="sep-novo-cancelar" onClick={aoFechar} disabled={salvando}>
               Cancelar
             </button>
-            <button type="submit" className="sep-btn-principal" disabled={salvando}>
-              {salvando ? "Criando pedido…" : "Criar pedido"}
+            <button type="submit" className="sep-novo-salvar" disabled={salvando}>
+              {salvando ? "Salvando…" : pedidoEditando ? "Salvar alterações" : "Criar pedido"}
             </button>
           </div>
         </div>
