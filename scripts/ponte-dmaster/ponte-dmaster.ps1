@@ -1,10 +1,9 @@
 ﻿#Requires -Version 5.1
 <#
-  Ponte DMaster PDV — União Farma Sabará (v1.3)
-  Servidor local (127.0.0.1:47821) que recebe os itens do painel /interno/separacao
-  e digita os códigos de barras na janela do DMaster PDV simulando um leitor USB real.
-  v1.3: ativacao confiavel de janela com AttachThreadInput + ALT + espera inteligente (5s),
-        e keybd_event com scan code real via MapVirtualKey.
+  Ponte DMaster PDV — União Farma Sabará (v1.4)
+  Servidor local (127.0.0.1:47821) que:
+  1) Recebe os itens do painel /interno/separacao e digita no DMaster PDV simulando leitor USB real.
+  2) Imprime etiquetas 80mm silenciosamente na impressora termica padrao/escolhida sem janela do Chrome.
 #>
 
 [CmdletBinding()]
@@ -13,6 +12,8 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName System.Drawing
 
 Add-Type @"
 using System;
@@ -83,6 +84,10 @@ public static class PonteWin32 {
   [DllImport("user32.dll")]
   public static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
 
+  [DllImport("winspool.drv", CharSet = CharSet.Unicode, SetLastError = true)]
+  [return: MarshalAs(UnmanagedType.Bool)]
+  public static extern bool SetDefaultPrinter(string pszPrinter);
+
   public const int SW_SHOW = 5;
   public const int SW_RESTORE = 9;
   public const int VK_ESCAPE = 0x1B;
@@ -146,7 +151,6 @@ public static class PonteWin32 {
     bool anexouFg = false;
     bool anexouAlvo = false;
     try {
-      // Toque sintetico em ALT libera o ForegroundLock do Windows para SetForegroundWindow
       keybd_event(VK_MENU, 0, KEYEVENTF_EXTENDEDKEY, UIntPtr.Zero);
       keybd_event(VK_MENU, 0, KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP, UIntPtr.Zero);
 
@@ -197,6 +201,7 @@ function Carregar-Config {
     token = Novo-TokenLocal
     filtroJanela = "DMASTER"
     modoQuantidade = "repetir"
+    impressora = ""
     atrasoEntreItensMs = 320
     atrasoEntreTeclasMs = 15
     atrasoFocoMs = 300
@@ -207,6 +212,7 @@ function Carregar-Config {
       if ($lido.token) { $padrao.token = [string]$lido.token }
       if ($null -ne $lido.filtroJanela -and ([string]$lido.filtroJanela).Trim()) { $padrao.filtroJanela = ([string]$lido.filtroJanela).Trim() }
       if ($lido.modoQuantidade -in @("repetir", "multiplicador_x", "multiplicador_asterisco")) { $padrao.modoQuantidade = [string]$lido.modoQuantidade }
+      if ($null -ne $lido.impressora) { $padrao.impressora = ([string]$lido.impressora).Trim() }
       if ($lido.atrasoEntreItensMs -as [int]) { $padrao.atrasoEntreItensMs = [Math]::Max(120, [Math]::Min(2000, [int]$lido.atrasoEntreItensMs)) }
       if ($lido.atrasoEntreTeclasMs -as [int]) { $padrao.atrasoEntreTeclasMs = [Math]::Max(5, [Math]::Min(100, [int]$lido.atrasoEntreTeclasMs)) }
       if ($lido.atrasoFocoMs -as [int]) { $padrao.atrasoFocoMs = [Math]::Max(150, [Math]::Min(2000, [int]$lido.atrasoFocoMs)) }
@@ -247,6 +253,67 @@ function Listar-JanelasAbertas {
     }
   }
   return $lista
+}
+
+function Listar-Impressoras {
+  $padrao = (New-Object System.Drawing.Printing.PrinterSettings).PrinterName
+  $lista = @()
+  foreach ($nome in [System.Drawing.Printing.PrinterSettings]::InstalledPrinters) {
+    $lista += [string]$nome
+  }
+  return @{ padrao = $padrao; impressoras = $lista }
+}
+
+function Imprimir-HtmlSilencioso([string]$html, [string]$nomeImpressora) {
+  $padraoAnterior = (New-Object System.Drawing.Printing.PrinterSettings).PrinterName
+  $trocou = $false
+  $tempHtml = Join-Path $env:TEMP ("uf-etiqueta-" + [Guid]::NewGuid().ToString("N") + ".html")
+  try {
+    [System.IO.File]::WriteAllText($tempHtml, $html, [System.Text.Encoding]::UTF8)
+    if (-not [string]::IsNullOrWhiteSpace($nomeImpressora) -and $nomeImpressora -ne $padraoAnterior) {
+      if ([PonteWin32]::SetDefaultPrinter($nomeImpressora)) {
+        $trocou = $true
+        Start-Sleep -Milliseconds 150
+      }
+    }
+
+    $erroThread = $null
+    $thread = New-Object System.Threading.Thread([System.Threading.ThreadStart]{
+      try {
+        $wb = New-Object System.Windows.Forms.WebBrowser
+        $wb.ScriptErrorsSuppressed = $true
+        $wb.AllowNavigation = $true
+        $wb.Navigate("file:///" + ($tempHtml -replace "\\", "/"))
+        $limite = [DateTime]::UtcNow.AddSeconds(8)
+        while ($wb.ReadyState -ne [System.Windows.Forms.WebBrowserReadyState]::Complete -and [DateTime]::UtcNow -lt $limite) {
+          [System.Windows.Forms.Application]::DoEvents()
+          Start-Sleep -Milliseconds 40
+        }
+        $wb.Print()
+        $esperaPrint = [DateTime]::UtcNow.AddSeconds(2)
+        while ([DateTime]::UtcNow -lt $esperaPrint) {
+          [System.Windows.Forms.Application]::DoEvents()
+          Start-Sleep -Milliseconds 40
+        }
+        $wb.Dispose()
+      } catch {
+        $erroThread = $_.Exception.Message
+      }
+    })
+    $thread.SetApartmentState([System.Threading.ApartmentState]::STA)
+    $thread.Start()
+    $thread.Join(12000) | Out-Null
+    if ($erroThread) { throw $erroThread }
+    return $true
+  } finally {
+    if ($trocou -and -not [string]::IsNullOrWhiteSpace($padraoAnterior)) {
+      Start-Sleep -Milliseconds 300
+      [void][PonteWin32]::SetDefaultPrinter($padraoAnterior)
+    }
+    if (Test-Path -LiteralPath $tempHtml) {
+      Remove-Item -LiteralPath $tempHtml -Force -ErrorAction SilentlyContinue
+    }
+  }
 }
 
 function Encontrar-JanelaDMaster([string]$filtro) {
@@ -315,13 +382,14 @@ $Listener.Start()
 
 Clear-Host
 Write-Host "============================================================" -ForegroundColor Cyan
-Write-Host "  PONTE DMASTER PDV - UNIAO FARMA SABARA (v1.3 ATIVA)" -ForegroundColor Cyan
+Write-Host "  PONTE DMASTER PDV - UNIAO FARMA SABARA (v1.4 ATIVA)" -ForegroundColor Cyan
 Write-Host "============================================================" -ForegroundColor Cyan
 Write-Host ""
 Write-Host "  Endereco local : $Prefixo" -ForegroundColor Green
 Write-Host "  Chave da ponte : $($Config.token)" -ForegroundColor Yellow
 Write-Host "  Janela alvo    : $($Config.filtroJanela)" -ForegroundColor White
 Write-Host "  Modo qtd       : $($Config.modoQuantidade)" -ForegroundColor White
+Write-Host "  Impressora     : $(if ($Config.impressora) { $Config.impressora } else { 'Padrao do Windows' })" -ForegroundColor White
 Write-Host "  Administrador  : $(if ($Admin) { 'SIM' } else { 'NAO' })" -ForegroundColor $(if ($Admin) { "Green" } else { "Yellow" })
 Write-Host ""
 Write-Host "  Mantenha esta janela minimizada enquanto usar o balcao." -ForegroundColor Gray
@@ -367,12 +435,14 @@ try {
         $autenticado = ($tokenInformado -eq $Config.token)
         Enviar-RespostaJson $res 200 @{
           ok = $true
-          versao = "1.3.0"
+          versao = "1.4.0"
           administrador = $Admin
           autenticado = $autenticado
           ocupado = $Ocupado
           filtroJanela = $Config.filtroJanela
           modoQuantidade = $Config.modoQuantidade
+          impressora = $Config.impressora
+          suportaImpressaoSilenciosa = $true
           atrasoEntreItensMs = $Config.atrasoEntreItensMs
           janelaEncontrada = ($null -ne $janela)
           tituloJanela = if ($janela) { $janela.titulo } else { $null }
@@ -392,6 +462,17 @@ try {
         continue
       }
 
+      if ($metodo -eq "GET" -and $caminho -eq "/impressoras") {
+        $info = Listar-Impressoras
+        Enviar-RespostaJson $res 200 @{
+          ok = $true
+          padrao = $info.padrao
+          impressoras = $info.impressoras
+          selecionada = $Config.impressora
+        } $origem
+        continue
+      }
+
       if ($metodo -eq "POST" -and $caminho -eq "/config") {
         $leitor = New-Object System.IO.StreamReader($req.InputStream, [System.Text.Encoding]::UTF8)
         $corpoTexto = $leitor.ReadToEnd()
@@ -403,20 +484,41 @@ try {
         if ($dados.modoQuantidade -in @("repetir", "multiplicador_x", "multiplicador_asterisco")) {
           $Config.modoQuantidade = [string]$dados.modoQuantidade
         }
+        if ($null -ne $dados.impressora) {
+          $Config.impressora = ([string]$dados.impressora).Trim().Substring(0, [Math]::Min(120, ([string]$dados.impressora).Trim().Length))
+        }
         if ($dados.atrasoEntreItensMs -as [int]) {
           $Config.atrasoEntreItensMs = [Math]::Max(120, [Math]::Min(2000, [int]$dados.atrasoEntreItensMs))
         }
         Salvar-Config $Config
         $janela = Encontrar-JanelaDMaster $Config.filtroJanela
-        Write-Host "[$(Get-Date -Format 'HH:mm:ss')] Config atualizada: janela='$($Config.filtroJanela)' modo='$($Config.modoQuantidade)'" -ForegroundColor DarkCyan
+        Write-Host "[$(Get-Date -Format 'HH:mm:ss')] Config atualizada: janela='$($Config.filtroJanela)' modo='$($Config.modoQuantidade)' impressora='$($Config.impressora)'" -ForegroundColor DarkCyan
         Enviar-RespostaJson $res 200 @{
           ok = $true
           filtroJanela = $Config.filtroJanela
           modoQuantidade = $Config.modoQuantidade
+          impressora = $Config.impressora
           atrasoEntreItensMs = $Config.atrasoEntreItensMs
           janelaEncontrada = ($null -ne $janela)
           tituloJanela = if ($janela) { $janela.titulo } else { $null }
         } $origem
+        continue
+      }
+
+      if ($metodo -eq "POST" -and $caminho -eq "/imprimir") {
+        $leitor = New-Object System.IO.StreamReader($req.InputStream, [System.Text.Encoding]::UTF8)
+        $corpoTexto = $leitor.ReadToEnd()
+        $leitor.Close()
+        $dados = $corpoTexto | ConvertFrom-Json
+        $html = if ($dados.html) { [string]$dados.html } else { "" }
+        if ([string]::IsNullOrWhiteSpace($html)) {
+          Enviar-RespostaJson $res 400 @{ ok = $false; erro = "html_vazio" } $origem
+          continue
+        }
+        $imp = if ($dados.impressora -and ([string]$dados.impressora).Trim()) { ([string]$dados.impressora).Trim() } else { $Config.impressora }
+        Write-Host "[$(Get-Date -Format 'HH:mm:ss')] Imprimindo etiqueta 80mm silenciosamente ($(if ($imp) { $imp } else { 'Padrao' }))..." -ForegroundColor Cyan
+        Imprimir-HtmlSilencioso $html $imp | Out-Null
+        Enviar-RespostaJson $res 200 @{ ok = $true; impressora = if ($imp) { $imp } else { "padrao" } } $origem
         continue
       }
 
@@ -455,7 +557,6 @@ try {
 
           $focou = [PonteWin32]::ForcarFocoJanela($hwnd)
           if (-not $focou) {
-            # Espera ate 5s caso o operador clique no DMASTER na barra de tarefas
             Write-Host "[$(Get-Date -Format 'HH:mm:ss')] Aguardando foco em '$($janela.titulo)' (PID $pidAlvo)..." -ForegroundColor Yellow
             for ($t = 0; $t -lt 30; $t++) {
               if (Esc-Pressionado) { break }

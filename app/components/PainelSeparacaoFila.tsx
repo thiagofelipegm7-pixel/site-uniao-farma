@@ -47,6 +47,8 @@ function tempoSlaLegivel(minutos: number): string {
 
 const CHAVE_RESPONSAVEL = "uf_separacao_responsavel";
 const CHAVE_SOM = "uf_separacao_som";
+const CHAVE_IMPRESSAO_SILENCIOSA = "uf_separacao_print_silenciosa";
+const CHAVE_AUTO_PRONTO = "uf_separacao_auto_pronto";
 const CHAVE_PONTE_TOKEN = "uf_ponte_dmaster_token";
 const CHAVE_PONTE_LANCADOS = "uf_ponte_dmaster_lancados";
 const ETAPAS_PRONTAS = new Set(["pronto", "em_entrega", "aguardando_retirada"]);
@@ -137,6 +139,8 @@ export default function PainelSeparacaoFila() {
   const [copiadoChave, setCopiadoChave] = useState<string | null>(null);
   const [responsavel, setResponsavel] = useState("Equipe");
   const [somAtivo, setSomAtivo] = useState(true);
+  const [impressaoSilenciosa, setImpressaoSilenciosa] = useState(true);
+  const [autoProntoAoBipar, setAutoProntoAoBipar] = useState(true);
   const [agoraMs, setAgoraMs] = useState(() => Date.now());
   const [scannerStatus, setScannerStatus] = useState<{ ok: boolean; texto: string } | null>(null);
   const [bipados, setBipados] = useState<Record<string, number>>({});
@@ -144,6 +148,8 @@ export default function PainelSeparacaoFila() {
   const [ponteStatus, setPonteStatus] = useState<StatusPonteDMaster | null>(null);
   const [ponteTestando, setPonteTestando] = useState(false);
   const [ponteJanelas, setPonteJanelas] = useState<JanelaAbertaPonte[]>([]);
+  const [ponteImpressoras, setPonteImpressoras] = useState<string[]>([]);
+  const [ponteImpressora, setPonteImpressora] = useState("");
   const [ponteFiltroJanela, setPonteFiltroJanela] = useState("DMaster");
   const [ponteModoQtd, setPonteModoQtd] = useState<ModoQuantidadePonte>("repetir");
   const [ponteAvisoConfig, setPonteAvisoConfig] = useState("");
@@ -185,13 +191,20 @@ export default function PainelSeparacaoFila() {
       setPonteStatus(dados);
       if (dados.filtroJanela) setPonteFiltroJanela(dados.filtroJanela);
       if (dados.modoQuantidade) setPonteModoQtd(dados.modoQuantidade);
+      if (typeof dados.impressora === "string") setPonteImpressora(dados.impressora);
       if (dados.autenticado && chave) {
-        const respJanelas = await fetch(`${PONTE_DMASTER_URL_PADRAO}/janelas`, {
-          headers: { "X-Ponte-Token": chave },
-        }).catch(() => null);
+        const [respJanelas, respImp] = await Promise.all([
+          fetch(`${PONTE_DMASTER_URL_PADRAO}/janelas`, { headers: { "X-Ponte-Token": chave } }).catch(() => null),
+          fetch(`${PONTE_DMASTER_URL_PADRAO}/impressoras`, { headers: { "X-Ponte-Token": chave } }).catch(() => null),
+        ]);
         const dadosJanelas = respJanelas ? await respJanelas.json().catch(() => null) as { ok?: boolean; janelas?: JanelaAbertaPonte[] } | null : null;
         if (dadosJanelas?.ok && Array.isArray(dadosJanelas.janelas)) {
           setPonteJanelas(dadosJanelas.janelas);
+        }
+        const dadosImp = respImp ? await respImp.json().catch(() => null) as { ok?: boolean; impressoras?: string[]; selecionada?: string } | null : null;
+        if (dadosImp?.ok && Array.isArray(dadosImp.impressoras)) {
+          setPonteImpressoras(dadosImp.impressoras);
+          if (typeof dadosImp.selecionada === "string") setPonteImpressora(dadosImp.selecionada);
         }
         if (!silencioso) {
           setPonteAvisoConfig(
@@ -229,6 +242,7 @@ export default function PainelSeparacaoFila() {
         body: JSON.stringify({
           filtroJanela: ponteFiltroJanela.trim() || "DMaster",
           modoQuantidade: ponteModoQtd,
+          impressora: ponteImpressora.trim(),
         }),
       });
       const dados = await resp.json().catch(() => null) as StatusPonteDMaster & { erro?: string } | null;
@@ -247,7 +261,7 @@ export default function PainelSeparacaoFila() {
     } finally {
       setPonteSalvandoConfig(false);
     }
-  }, [ponteToken, ponteFiltroJanela, ponteModoQtd]);
+  }, [ponteToken, ponteFiltroJanela, ponteModoQtd, ponteImpressora]);
 
   const lancarNoDMaster = useCallback(async (pedido: PreVendaOperacional, forcarReenvio = false) => {
     const chave = ponteToken.trim();
@@ -325,6 +339,10 @@ export default function PainelSeparacaoFila() {
       if (respSalvo) setResponsavel(respSalvo);
       const somSalvo = window.localStorage.getItem(CHAVE_SOM);
       if (somSalvo === "0") setSomAtivo(false);
+      const printSilSalvo = window.localStorage.getItem(CHAVE_IMPRESSAO_SILENCIOSA);
+      if (printSilSalvo === "0") setImpressaoSilenciosa(false);
+      const autoProntoSalvo = window.localStorage.getItem(CHAVE_AUTO_PRONTO);
+      if (autoProntoSalvo === "0") setAutoProntoAoBipar(false);
       const tokenSalvo = window.localStorage.getItem(CHAVE_PONTE_TOKEN)?.trim();
       if (tokenSalvo) {
         setPonteToken(tokenSalvo);
@@ -662,22 +680,6 @@ export default function PainelSeparacaoFila() {
     }
   }, [itensPrateleira, lotePegos, pedidos, salvarLogistica, somAtivo]);
 
-  const alternarItem = useCallback(async (pedido: PreVendaOperacional, indice: number, marcado: boolean) => {
-    const pedidoAtual = pedidosRef.current.find((p) => p.id === pedido.id) ?? pedido;
-    const chave = `${pedidoAtual.id}-${indice}`;
-    if (!marcado && bipadosRef.current[chave]) {
-      delete bipadosRef.current[chave];
-      setBipados({ ...bipadosRef.current });
-    }
-    const novosItens = pedidoAtual.itens.map((_, i) => {
-      const atual = pedidoAtual.logistica.itens[i] ?? { estado: "pendente" as const, nota: "" };
-      if (i !== indice) return atual;
-      return { estado: marcado ? "separado" as const : "pendente" as const, nota: marcado ? atual.nota : "" };
-    });
-    const novaEtapa = proximaEtapaSeparacao(pedidoAtual.logistica.etapa, novosItens, false);
-    await salvarLogistica(pedidoAtual, novosItens, novaEtapa);
-  }, [salvarLogistica]);
-
   const imprimirEtiquetaPedido = useCallback((pedido: PreVendaOperacional) => {
     const totalPedido = pedido.totalCentavos + (pedido.modo === "casa" ? pedido.taxaEntregaCentavos ?? 0 : 0);
     const semTrocoInformado = /sem troco/i.test(pedido.cliente?.pagamento ?? "");
@@ -705,8 +707,55 @@ export default function PainelSeparacaoFila() {
       })),
       opcoes,
     });
+
+    const chave = ponteToken.trim();
+    if (impressaoSilenciosa && chave && ponteStatus?.autenticado && ponteStatus?.suportaImpressaoSilenciosa) {
+      void fetch(`${PONTE_DMASTER_URL_PADRAO}/imprimir`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Ponte-Token": chave },
+        body: JSON.stringify({ html, impressora: ponteImpressora }),
+      })
+        .then(async (resp) => {
+          const dados = await resp.json().catch(() => null) as { ok?: boolean } | null;
+          if (!resp.ok || !dados?.ok) throw new Error("falha_silenciosa");
+          setPonteFeedback({ pedidoId: pedido.id, ok: true, texto: `✓ Etiqueta #${pedido.codigo} enviada direto para a impressora térmica.` });
+        })
+        .catch(() => {
+          imprimirHtmlEtiqueta(html);
+        });
+      return;
+    }
     imprimirHtmlEtiqueta(html);
-  }, [responsavel]);
+  }, [responsavel, impressaoSilenciosa, ponteToken, ponteStatus, ponteImpressora]);
+
+  const alternarItem = useCallback(async (pedido: PreVendaOperacional, indice: number, marcado: boolean, permitirAutoPronto = false) => {
+    const pedidoAtual = pedidosRef.current.find((p) => p.id === pedido.id) ?? pedido;
+    const chave = `${pedidoAtual.id}-${indice}`;
+    if (!marcado && bipadosRef.current[chave]) {
+      delete bipadosRef.current[chave];
+      setBipados({ ...bipadosRef.current });
+    }
+    const novosItens = pedidoAtual.itens.map((_, i) => {
+      const atual = pedidoAtual.logistica.itens[i] ?? { estado: "pendente" as const, nota: "" };
+      if (i !== indice) return atual;
+      return { estado: marcado ? "separado" as const : "pendente" as const, nota: marcado ? atual.nota : "" };
+    });
+    const novaEtapa = proximaEtapaSeparacao(pedidoAtual.logistica.etapa, novosItens, permitirAutoPronto);
+    const ok = await salvarLogistica(pedidoAtual, novosItens, novaEtapa);
+    if (ok && permitirAutoPronto && novaEtapa === "pronto") {
+      setScannerStatus({ ok: true, texto: `✓ Todos os itens separados! Pedido #${pedidoAtual.codigo} marcado como Pronto.` });
+      if (pedidoAtual.modo === "casa" && impressaoSilenciosa && ponteStatus?.autenticado && ponteStatus?.suportaImpressaoSilenciosa) {
+        imprimirEtiquetaPedido({ ...pedidoAtual, logistica: { ...pedidoAtual.logistica, itens: novosItens, etapa: novaEtapa } });
+      }
+    }
+  }, [salvarLogistica, impressaoSilenciosa, ponteStatus, imprimirEtiquetaPedido]);
+
+  const lancarEImprimir = useCallback(async (pedido: PreVendaOperacional) => {
+    if (pedido.modo === "casa") {
+      imprimirEtiquetaPedido(pedido);
+    }
+    await lancarNoDMaster(pedido);
+  }, [imprimirEtiquetaPedido, lancarNoDMaster]);
 
   const concluirSeparacao = useCallback(async (pedido: PreVendaOperacional, imprimir: boolean) => {
     const novosItens = pedido.itens.map((_, i) => {
@@ -789,13 +838,13 @@ export default function PainelSeparacaoFila() {
     if (contagem >= item.quantidade) {
       setScannerStatus({ ok: true, texto: `Separado: ${item.nome} (${contagem}/${item.quantidade})` });
       if (somAtivo) tocarAlertaSonoro("ok");
-      void alternarItem(pedido, indiceAlvo, true);
+      void alternarItem(pedido, indiceAlvo, true, autoProntoAoBipar);
     } else {
       setScannerStatus({ ok: true, texto: `Faltam ${item.quantidade - contagem} unidade(s) de ${item.nome}` });
       if (somAtivo) tocarAlertaSonoro("ok");
     }
     if (manterFoco) scannerRef.current?.focus();
-  }, [somAtivo, alternarItem]);
+  }, [somAtivo, alternarItem, autoProntoAoBipar]);
 
   const dispararLeituraInput = useCallback((pedido: PreVendaOperacional) => {
     const burst = scannerBurstRef.current;
@@ -1157,7 +1206,21 @@ export default function PainelSeparacaoFila() {
           <section className="sep-acoes-principais" aria-label="Finalizar entrega ou retirada">
             {pedido.modo === "casa" ? (
               <>
-                <button type="button" className="sep-btn-principal" onClick={() => imprimirEtiquetaPedido(pedido)}>
+                {ponteStatus?.autenticado ? (
+                  <button
+                    type="button"
+                    className="sep-btn-principal"
+                    disabled={ponteLancandoId !== null}
+                    onClick={() => void lancarEImprimir(pedido)}
+                  >
+                    {ponteLancandoId === pedido.id ? "Lançando e imprimindo… (ESC)" : "Lançar no DMaster + Imprimir"}
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  className={ponteStatus?.autenticado ? "sep-btn-secundario" : "sep-btn-principal"}
+                  onClick={() => imprimirEtiquetaPedido(pedido)}
+                >
                   Impressão rápida
                 </button>
                 <button
@@ -1406,6 +1469,30 @@ export default function PainelSeparacaoFila() {
           >
             Som de pedido novo: {somAtivo ? "Ligado" : "Desligado"}
           </button>
+          <button
+            type="button"
+            className={autoProntoAoBipar ? "fila-chip is-ativo" : "fila-chip"}
+            aria-pressed={autoProntoAoBipar}
+            onClick={() => {
+              const proximo = !autoProntoAoBipar;
+              setAutoProntoAoBipar(proximo);
+              try { window.localStorage.setItem(CHAVE_AUTO_PRONTO, proximo ? "1" : "0"); } catch { /* ignore */ }
+            }}
+          >
+            Auto-pronto ao bipar último item: {autoProntoAoBipar ? "Ligado" : "Desligado"}
+          </button>
+          <button
+            type="button"
+            className={impressaoSilenciosa ? "fila-chip is-ativo" : "fila-chip"}
+            aria-pressed={impressaoSilenciosa}
+            onClick={() => {
+              const proximo = !impressaoSilenciosa;
+              setImpressaoSilenciosa(proximo);
+              try { window.localStorage.setItem(CHAVE_IMPRESSAO_SILENCIOSA, proximo ? "1" : "0"); } catch { /* ignore */ }
+            }}
+          >
+            Impressão silenciosa (via Ponte): {impressaoSilenciosa ? "Ligada" : "Desligada"}
+          </button>
           <button type="button" className="fila-chip" onClick={() => void carregar()} disabled={carregando}>
             Atualizar agora
           </button>
@@ -1482,6 +1569,20 @@ export default function PainelSeparacaoFila() {
                       <option value="multiplicador_asterisco">Multiplicador com * (ex.: 3* + código)</option>
                     </select>
                   </label>
+                  {ponteImpressoras.length > 0 ? (
+                    <label className="fila-atendente-campo">
+                      <span>Impressora térmica</span>
+                      <select
+                        value={ponteImpressora}
+                        onChange={(e) => setPonteImpressora(e.target.value)}
+                      >
+                        <option value="">Padrão do Windows</option>
+                        {ponteImpressoras.map((imp) => (
+                          <option key={imp} value={imp}>{imp}</option>
+                        ))}
+                      </select>
+                    </label>
+                  ) : null}
                   <button
                     type="button"
                     className="fila-chip is-ativo"

@@ -1762,6 +1762,36 @@ html body .sep-novo-modal .sep-novo-fechar.sep-novo-fechar:hover {
   font-size: 0.76rem;
   font-weight: 700;
 }
+.sep-novo-whats-box {
+  background: #eff6ff;
+  border-color: #bfdbfe;
+}
+.sep-novo-whats-topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.88rem;
+  color: #1e3a8a;
+}
+.sep-novo-whats-textarea {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid #93c5fd;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #0f172a;
+  font: inherit;
+  font-size: 0.86rem;
+  resize: vertical;
+}
+.sep-novo-whats-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+}
 .sep-novo-campo {
   display: grid;
   gap: 0.3rem;
