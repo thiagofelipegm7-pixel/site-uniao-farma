@@ -46,11 +46,13 @@ function parseReaisCentavos(texto: string): number | null {
 export default function ModalNovoPedido({
   aberto,
   pedidoEditando,
+  textoInicialWhatsapp,
   aoFechar,
   aoCriar,
 }: {
   aberto: boolean;
   pedidoEditando?: PreVendaOperacional | null;
+  textoInicialWhatsapp?: string | null;
   aoFechar: () => void;
   aoCriar: (id: string, codigo: string) => void;
 }) {
@@ -152,10 +154,16 @@ export default function ModalNovoPedido({
       setResultados([]);
     } else {
       limparFormulario();
+      if (textoInicialWhatsapp && textoInicialWhatsapp.trim().length >= 3) {
+        setWhatsAberto(true);
+        setWhatsTexto(textoInicialWhatsapp);
+        void preencherDoWhatsapp(textoInicialWhatsapp);
+      }
     }
     const timer = window.setTimeout(() => buscaRef.current?.focus(), 60);
     return () => window.clearTimeout(timer);
-  }, [aberto, pedidoEditando]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [aberto, pedidoEditando, textoInicialWhatsapp]);
 
   useEffect(() => {
     if (!aberto) return;
@@ -283,14 +291,15 @@ export default function ModalNovoPedido({
     setErro("");
   }
 
-  async function preencherDoWhatsapp() {
-    const texto = whatsTexto.trim();
+  async function preencherDoWhatsapp(textoParam?: string) {
+    const texto = (textoParam ?? whatsTexto).trim();
     if (texto.length < 3) return;
     setWhatsProcessando(true);
     setWhatsAviso("");
     setErro("");
     try {
       const parsed = interpretarMensagemWhatsapp(texto);
+      if (parsed.nomeCliente) setNomeCliente(parsed.nomeCliente);
       if (parsed.modo) setModo(parsed.modo);
       if (parsed.bairro) setBairro(parsed.bairro);
       if (parsed.rua) setRua(parsed.rua);

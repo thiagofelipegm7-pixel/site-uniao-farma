@@ -23,10 +23,18 @@ import {
   PONTE_DMASTER_URL_PADRAO,
   prepararItensParaPonte,
   type JanelaAbertaPonte,
+  type ModoImpressaoPonte,
   type ModoQuantidadePonte,
   type RespostaLancamentoPonte,
   type StatusPonteDMaster,
 } from "../ponte-dmaster";
+import {
+  bytesParaBase64,
+  gerarEscPosEtiquetaSacola,
+  gerarEscPosRomaneioMotoboy,
+  gerarHtmlRomaneioMotoboy,
+  resumirLoteMotoboy,
+} from "../escpos-etiqueta";
 import "./pre-vendas.css";
 import "./pedido-separacao.css";
 
@@ -49,9 +57,24 @@ const CHAVE_RESPONSAVEL = "uf_separacao_responsavel";
 const CHAVE_SOM = "uf_separacao_som";
 const CHAVE_IMPRESSAO_SILENCIOSA = "uf_separacao_print_silenciosa";
 const CHAVE_AUTO_PRONTO = "uf_separacao_auto_pronto";
+const CHAVE_AUTO_AVANCAR = "uf_separacao_auto_avancar";
 const CHAVE_PONTE_TOKEN = "uf_ponte_dmaster_token";
 const CHAVE_PONTE_LANCADOS = "uf_ponte_dmaster_lancados";
 const ETAPAS_PRONTAS = new Set(["pronto", "em_entrega", "aguardando_retirada"]);
+
+function decodificarPayloadWhatsapp(param: string): string | null {
+  try {
+    const base64 = param.replace(/-/g, "+").replace(/_/g, "/");
+    const pad = base64.length % 4 === 0 ? "" : "=".repeat(4 - (base64.length % 4));
+    const bin = atob(base64 + pad);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const texto = new TextDecoder("utf-8").decode(bytes).trim();
+    return texto.length >= 3 ? texto.slice(0, 2000) : null;
+  } catch {
+    return null;
+  }
+}
 
 type AbaFila = "a_separar" | "aguardando_cliente" | "prontos" | "concluidos" | "cancelados";
 
@@ -124,6 +147,10 @@ export default function PainelSeparacaoFila() {
   const [ajustesAberto, setAjustesAberto] = useState(false);
   const [novoPedidoAberto, setNovoPedidoAberto] = useState(false);
   const [pedidoEditando, setPedidoEditando] = useState<PreVendaOperacional | null>(null);
+  const [textoInicialWhatsapp, setTextoInicialWhatsapp] = useState<string | null>(null);
+  const [motoboyAberto, setMotoboyAberto] = useState(false);
+  const [motoboySelecionados, setMotoboySelecionados] = useState<Record<string, boolean>>({});
+  const [despachandoMotoboy, setDespachandoMotoboy] = useState(false);
   const [loteAberto, setLoteAberto] = useState(false);
   const [lotePegos, setLotePegos] = useState<Record<string, boolean>>({});
   const [dandoBaixaLote, setDandoBaixaLote] = useState(false);
@@ -141,6 +168,8 @@ export default function PainelSeparacaoFila() {
   const [somAtivo, setSomAtivo] = useState(true);
   const [impressaoSilenciosa, setImpressaoSilenciosa] = useState(true);
   const [autoProntoAoBipar, setAutoProntoAoBipar] = useState(true);
+  const [autoAvancar, setAutoAvancar] = useState(true);
+  const [notifPermissao, setNotifPermissao] = useState<NotificationPermission | "indisponivel">("indisponivel");
   const [agoraMs, setAgoraMs] = useState(() => Date.now());
   const [scannerStatus, setScannerStatus] = useState<{ ok: boolean; texto: string } | null>(null);
   const [bipados, setBipados] = useState<Record<string, number>>({});
@@ -150,6 +179,8 @@ export default function PainelSeparacaoFila() {
   const [ponteJanelas, setPonteJanelas] = useState<JanelaAbertaPonte[]>([]);
   const [ponteImpressoras, setPonteImpressoras] = useState<string[]>([]);
   const [ponteImpressora, setPonteImpressora] = useState("");
+  const [ponteModoImpressao, setPonteModoImpressao] = useState<ModoImpressaoPonte>("escpos");
+  const [ponteBloquearEntrada, setPonteBloquearEntrada] = useState(true);
   const [ponteFiltroJanela, setPonteFiltroJanela] = useState("DMaster");
   const [ponteModoQtd, setPonteModoQtd] = useState<ModoQuantidadePonte>("repetir");
   const [ponteAvisoConfig, setPonteAvisoConfig] = useState("");
@@ -192,6 +223,8 @@ export default function PainelSeparacaoFila() {
       if (dados.filtroJanela) setPonteFiltroJanela(dados.filtroJanela);
       if (dados.modoQuantidade) setPonteModoQtd(dados.modoQuantidade);
       if (typeof dados.impressora === "string") setPonteImpressora(dados.impressora);
+      if (dados.modoImpressao === "escpos" || dados.modoImpressao === "html") setPonteModoImpressao(dados.modoImpressao);
+      if (typeof dados.bloquearEntrada === "boolean") setPonteBloquearEntrada(dados.bloquearEntrada);
       if (dados.autenticado && chave) {
         const [respJanelas, respImp] = await Promise.all([
           fetch(`${PONTE_DMASTER_URL_PADRAO}/janelas`, { headers: { "X-Ponte-Token": chave } }).catch(() => null),
@@ -243,6 +276,8 @@ export default function PainelSeparacaoFila() {
           filtroJanela: ponteFiltroJanela.trim() || "DMaster",
           modoQuantidade: ponteModoQtd,
           impressora: ponteImpressora.trim(),
+          modoImpressao: ponteModoImpressao,
+          bloquearEntrada: ponteBloquearEntrada,
         }),
       });
       const dados = await resp.json().catch(() => null) as StatusPonteDMaster & { erro?: string } | null;
@@ -261,7 +296,7 @@ export default function PainelSeparacaoFila() {
     } finally {
       setPonteSalvandoConfig(false);
     }
-  }, [ponteToken, ponteFiltroJanela, ponteModoQtd, ponteImpressora]);
+  }, [ponteToken, ponteFiltroJanela, ponteModoQtd, ponteImpressora, ponteModoImpressao, ponteBloquearEntrada]);
 
   const lancarNoDMaster = useCallback(async (pedido: PreVendaOperacional, forcarReenvio = false) => {
     const chave = ponteToken.trim();
@@ -343,6 +378,22 @@ export default function PainelSeparacaoFila() {
       if (printSilSalvo === "0") setImpressaoSilenciosa(false);
       const autoProntoSalvo = window.localStorage.getItem(CHAVE_AUTO_PRONTO);
       if (autoProntoSalvo === "0") setAutoProntoAoBipar(false);
+      const autoAvancarSalvo = window.localStorage.getItem(CHAVE_AUTO_AVANCAR);
+      if (autoAvancarSalvo === "0") setAutoAvancar(false);
+      if (typeof Notification !== "undefined") setNotifPermissao(Notification.permission);
+      const params = new URLSearchParams(window.location.search);
+      const wppParam = params.get("wpp");
+      if (wppParam) {
+        const decodificado = decodificarPayloadWhatsapp(wppParam);
+        if (decodificado) {
+          setPedidoEditando(null);
+          setTextoInicialWhatsapp(decodificado);
+          setNovoPedidoAberto(true);
+        }
+        params.delete("wpp");
+        const novaQuery = params.toString();
+        window.history.replaceState({}, "", `${window.location.pathname}${novaQuery ? `?${novaQuery}` : ""}`);
+      }
       const tokenSalvo = window.localStorage.getItem(CHAVE_PONTE_TOKEN)?.trim();
       if (tokenSalvo) {
         setPonteToken(tokenSalvo);
@@ -379,9 +430,24 @@ export default function PainelSeparacaoFila() {
       const listaNova = Array.isArray(dados.preVendas) ? dados.preVendas : [];
       const abertosNovos = listaNova.filter((p) => p.status !== "cancelada" && p.status !== "concluida" && p.logistica.etapa !== "entregue" && p.logistica.etapa !== "retirado");
       const idsAtuais = new Set(abertosNovos.map((p) => p.id));
-      if (idsConhecidosRef.current !== null && somAtivo) {
-        const temNovo = abertosNovos.some((p) => !idsConhecidosRef.current?.has(p.id));
-        if (temNovo) tocarAlertaSonoro("novo");
+      if (idsConhecidosRef.current !== null) {
+        const novosChegados = abertosNovos.filter((p) => !idsConhecidosRef.current?.has(p.id));
+        if (novosChegados.length > 0) {
+          if (somAtivo) tocarAlertaSonoro("novo");
+          if (document.hidden && typeof Notification !== "undefined" && Notification.permission === "granted") {
+            const primeiro = novosChegados[0];
+            try {
+              const notif = new Notification(
+                novosChegados.length === 1 ? `Novo pedido #${primeiro.codigo}` : `${novosChegados.length} novos pedidos na Separação`,
+                {
+                  body: `${primeiro.modo === "casa" ? "Entrega" : "Retirada"} · ${primeiro.cliente?.nome ?? "Cliente"}`,
+                  tag: "uf-novo-pedido",
+                },
+              );
+              notif.onclick = () => { window.focus(); notif.close(); };
+            } catch { /* ignore */ }
+          }
+        }
       }
       idsConhecidosRef.current = idsAtuais;
       setPedidos((atual) => {
@@ -409,7 +475,7 @@ export default function PainelSeparacaoFila() {
     const intervalo = window.setInterval(() => {
       if (!document.hidden) void carregar();
     }, 20_000);
-    const relogio = window.setInterval(() => setAgoraMs(Date.now()), 30_000);
+    const relogio = window.setInterval(() => setAgoraMs(Date.now()), 15_000);
     const aoVoltar = () => {
       if (!document.hidden) {
         setAgoraMs(Date.now());
@@ -441,6 +507,15 @@ export default function PainelSeparacaoFila() {
     () => abertos.filter((p) => !ETAPAS_PRONTAS.has(p.logistica.etapa) && p.logistica.etapa !== "aguardando_cliente"),
     [abertos],
   );
+  const prontosEntrega = useMemo(
+    () => abertos.filter((p) => p.modo === "casa" && ETAPAS_PRONTAS.has(p.logistica.etapa)),
+    [abertos],
+  );
+  const pedidosMotoboyEscolhidos = useMemo(
+    () => prontosEntrega.filter((p) => motoboySelecionados[p.id] !== false),
+    [prontosEntrega, motoboySelecionados],
+  );
+  const resumoMotoboy = useMemo(() => resumirLoteMotoboy(pedidosMotoboyEscolhidos), [pedidosMotoboyEscolhidos]);
   const itensPrateleira = useMemo(() => agruparItensPrateleira(filaASeparar), [filaASeparar]);
   const prateleiraPorSetor = useMemo(() => {
     const grupos = ORDEM_SETORES_PRATELEIRA.map((setor) => ({
@@ -680,6 +755,66 @@ export default function PainelSeparacaoFila() {
     }
   }, [itensPrateleira, lotePegos, pedidos, salvarLogistica, somAtivo]);
 
+  const avancarParaProximoPendente = useCallback((idAtual: string) => {
+    if (!autoAvancar) return;
+    const candidatos = pedidosRef.current
+      .filter((p) => p.id !== idAtual && p.status !== "cancelada" && p.status !== "concluida" && p.logistica.etapa !== "entregue" && p.logistica.etapa !== "retirado")
+      .sort((a, b) => Date.parse(a.criadoEm) - Date.parse(b.criadoEm));
+    const proximo = candidatos.find((p) => !ETAPAS_PRONTAS.has(p.logistica.etapa) && p.logistica.etapa !== "aguardando_cliente") ?? candidatos[0];
+    if (proximo) {
+      setSelecionadoId(proximo.id);
+      setScannerStatus(null);
+      window.setTimeout(() => {
+        document.getElementById(`fila-pedido-${proximo.id}`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      }, 60);
+    }
+  }, [autoAvancar]);
+
+  const enviarImpressaoPonteOuNavegador = useCallback((
+    html: string,
+    rawBytes: Uint8Array | null,
+    mensagemSucesso: string,
+    pedidoIdFeedback?: string,
+  ) => {
+    const chave = ponteToken.trim();
+    const podeSilenciosa = Boolean(impressaoSilenciosa && chave && ponteStatus?.autenticado);
+
+    const tentarHtmlSilencioso = () => {
+      if (podeSilenciosa && ponteStatus?.suportaImpressaoSilenciosa) {
+        void fetch(`${PONTE_DMASTER_URL_PADRAO}/imprimir`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-Ponte-Token": chave },
+          body: JSON.stringify({ html, impressora: ponteImpressora }),
+        })
+          .then(async (resp) => {
+            const dados = await resp.json().catch(() => null) as { ok?: boolean } | null;
+            if (!resp.ok || !dados?.ok) throw new Error("falha_silenciosa");
+            if (pedidoIdFeedback) setPonteFeedback({ pedidoId: pedidoIdFeedback, ok: true, texto: mensagemSucesso });
+          })
+          .catch(() => imprimirHtmlEtiqueta(html));
+        return;
+      }
+      imprimirHtmlEtiqueta(html);
+    };
+
+    if (podeSilenciosa && ponteStatus?.suportaEscPosRaw && ponteModoImpressao === "escpos" && rawBytes) {
+      void fetch(`${PONTE_DMASTER_URL_PADRAO}/imprimir-raw`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Ponte-Token": chave },
+        body: JSON.stringify({ rawBase64: bytesParaBase64(rawBytes), impressora: ponteImpressora }),
+      })
+        .then(async (resp) => {
+          const dados = await resp.json().catch(() => null) as { ok?: boolean } | null;
+          if (!resp.ok || !dados?.ok) throw new Error("falha_raw");
+          if (pedidoIdFeedback) setPonteFeedback({ pedidoId: pedidoIdFeedback, ok: true, texto: `${mensagemSucesso} (ESC/POS)` });
+        })
+        .catch(() => tentarHtmlSilencioso());
+      return;
+    }
+
+    tentarHtmlSilencioso();
+  }, [impressaoSilenciosa, ponteToken, ponteStatus, ponteImpressora, ponteModoImpressao]);
+
   const imprimirEtiquetaPedido = useCallback((pedido: PreVendaOperacional) => {
     const totalPedido = pedido.totalCentavos + (pedido.modo === "casa" ? pedido.taxaEntregaCentavos ?? 0 : 0);
     const semTrocoInformado = /sem troco/i.test(pedido.cliente?.pagamento ?? "");
@@ -691,7 +826,7 @@ export default function PainelSeparacaoFila() {
       receita: pedido.alertasFarmacia?.receita,
       geladeira: pedido.alertasFarmacia?.geladeira,
     });
-    const html = gerarHtmlEtiquetaSacola({
+    const dadosEtiqueta = {
       codigo: pedido.codigo,
       unidade: pedido.unidade,
       modo: pedido.modo,
@@ -706,27 +841,53 @@ export default function PainelSeparacaoFila() {
         nota: pedido.logistica.itens[i]?.nota ?? "",
       })),
       opcoes,
-    });
+    };
+    const html = gerarHtmlEtiquetaSacola(dadosEtiqueta);
+    const raw = gerarEscPosEtiquetaSacola(dadosEtiqueta);
+    enviarImpressaoPonteOuNavegador(
+      html,
+      raw,
+      `✓ Etiqueta #${pedido.codigo} enviada direto para a impressora térmica.`,
+      pedido.id,
+    );
+  }, [responsavel, enviarImpressaoPonteOuNavegador]);
 
-    const chave = ponteToken.trim();
-    if (impressaoSilenciosa && chave && ponteStatus?.autenticado && ponteStatus?.suportaImpressaoSilenciosa) {
-      void fetch(`${PONTE_DMASTER_URL_PADRAO}/imprimir`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "X-Ponte-Token": chave },
-        body: JSON.stringify({ html, impressora: ponteImpressora }),
-      })
-        .then(async (resp) => {
-          const dados = await resp.json().catch(() => null) as { ok?: boolean } | null;
-          if (!resp.ok || !dados?.ok) throw new Error("falha_silenciosa");
-          setPonteFeedback({ pedidoId: pedido.id, ok: true, texto: `✓ Etiqueta #${pedido.codigo} enviada direto para a impressora térmica.` });
-        })
-        .catch(() => {
-          imprimirHtmlEtiqueta(html);
+  const imprimirRomaneioMotoboy = useCallback(() => {
+    if (resumoMotoboy.quantidade === 0) return;
+    const html = gerarHtmlRomaneioMotoboy(resumoMotoboy, responsavel);
+    const raw = gerarEscPosRomaneioMotoboy(resumoMotoboy, responsavel);
+    enviarImpressaoPonteOuNavegador(html, raw, `✓ Romaneio de ${resumoMotoboy.quantidade} entrega(s) impresso.`);
+  }, [resumoMotoboy, responsavel, enviarImpressaoPonteOuNavegador]);
+
+  const despacharLoteMotoboy = useCallback(async (imprimirAntes: boolean) => {
+    if (pedidosMotoboyEscolhidos.length === 0) return;
+    setDespachandoMotoboy(true);
+    setErroOperacao("");
+    try {
+      if (imprimirAntes) imprimirRomaneioMotoboy();
+      const agora = new Date().toISOString();
+      const concluidosIds = new Set<string>();
+      for (const pedido of pedidosMotoboyEscolhidos) {
+        const resp = await fetch("/api/interno/pre-vendas", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id: pedido.id, status: "concluida" }),
         });
-      return;
+        const dados = await resp.json().catch(() => null) as { ok?: boolean } | null;
+        if (resp.ok && dados?.ok) concluidosIds.add(pedido.id);
+      }
+      if (concluidosIds.size > 0) {
+        setPedidos((atual) => atual.map((item) => (concluidosIds.has(item.id) ? { ...item, status: "concluida", atualizadoEm: agora, cliente: undefined } : item)));
+        if (somAtivo) tocarAlertaSonoro("ok");
+      }
+      setMotoboyAberto(false);
+      setMotoboySelecionados({});
+    } catch {
+      setErroOperacao("Não foi possível concluir todos os pedidos do romaneio. Verifique a fila.");
+    } finally {
+      setDespachandoMotoboy(false);
     }
-    imprimirHtmlEtiqueta(html);
-  }, [responsavel, impressaoSilenciosa, ponteToken, ponteStatus, ponteImpressora]);
+  }, [pedidosMotoboyEscolhidos, imprimirRomaneioMotoboy, somAtivo]);
 
   const alternarItem = useCallback(async (pedido: PreVendaOperacional, indice: number, marcado: boolean, permitirAutoPronto = false) => {
     const pedidoAtual = pedidosRef.current.find((p) => p.id === pedido.id) ?? pedido;
@@ -744,11 +905,14 @@ export default function PainelSeparacaoFila() {
     const ok = await salvarLogistica(pedidoAtual, novosItens, novaEtapa);
     if (ok && permitirAutoPronto && novaEtapa === "pronto") {
       setScannerStatus({ ok: true, texto: `✓ Todos os itens separados! Pedido #${pedidoAtual.codigo} marcado como Pronto.` });
-      if (pedidoAtual.modo === "casa" && impressaoSilenciosa && ponteStatus?.autenticado && ponteStatus?.suportaImpressaoSilenciosa) {
+      if (pedidoAtual.modo === "casa" && impressaoSilenciosa && ponteStatus?.autenticado && (ponteStatus?.suportaEscPosRaw || ponteStatus?.suportaImpressaoSilenciosa)) {
         imprimirEtiquetaPedido({ ...pedidoAtual, logistica: { ...pedidoAtual.logistica, itens: novosItens, etapa: novaEtapa } });
       }
+      if (autoAvancar) {
+        window.setTimeout(() => avancarParaProximoPendente(pedidoAtual.id), 450);
+      }
     }
-  }, [salvarLogistica, impressaoSilenciosa, ponteStatus, imprimirEtiquetaPedido]);
+  }, [salvarLogistica, impressaoSilenciosa, ponteStatus, imprimirEtiquetaPedido, autoAvancar, avancarParaProximoPendente]);
 
   const lancarEImprimir = useCallback(async (pedido: PreVendaOperacional) => {
     if (pedido.modo === "casa") {
@@ -771,8 +935,9 @@ export default function PainelSeparacaoFila() {
     if (ok && novaEtapa === "pronto") {
       setScannerStatus(null);
       setMobileDetalheAberto(false);
+      avancarParaProximoPendente(pedido.id);
     }
-  }, [salvarLogistica, imprimirEtiquetaPedido]);
+  }, [salvarLogistica, imprimirEtiquetaPedido, avancarParaProximoPendente]);
 
   const encerrar = useCallback(async (pedido: PreVendaOperacional, status: "concluida" | "cancelada") => {
     setConcluindoId(pedido.id);
@@ -885,6 +1050,33 @@ export default function PainelSeparacaoFila() {
         if (gs.buffer) gs.buffer = "";
       }
 
+      if (e.key === "F2" && !novoPedidoAberto && !motoboyAberto) {
+        e.preventDefault();
+        setPedidoEditando(null);
+        setTextoInicialWhatsapp(null);
+        setNovoPedidoAberto(true);
+        return;
+      }
+      if (e.key === "F4" && pedidoFoco && !noHistorico && !novoPedidoAberto && !motoboyAberto && ponteLancandoId === null) {
+        e.preventDefault();
+        if (pedidoFoco.modo === "casa" && ponteStatus?.autenticado) {
+          void lancarEImprimir(pedidoFoco);
+        } else {
+          void lancarNoDMaster(pedidoFoco);
+        }
+        return;
+      }
+      if (e.key === "F8" && pedidoFoco && !noHistorico && !novoPedidoAberto && !motoboyAberto) {
+        e.preventDefault();
+        tentarFinalizar(pedidoFoco);
+        return;
+      }
+      if (e.key === "F9" && !noHistorico && prontosEntrega.length > 0 && !novoPedidoAberto) {
+        e.preventDefault();
+        setMotoboyAberto((v) => !v);
+        return;
+      }
+
       if (e.key === "/") {
         e.preventDefault();
         buscaRef.current?.focus();
@@ -908,7 +1100,7 @@ export default function PainelSeparacaoFila() {
     };
     window.addEventListener("keydown", aoTeclar);
     return () => window.removeEventListener("keydown", aoTeclar);
-  }, [lista, pedidoFoco, aba, loteAberto, fotoAmpliada, novoPedidoAberto, noHistorico, imprimirEtiquetaPedido, processarCodigoLido]);
+  }, [lista, pedidoFoco, aba, loteAberto, fotoAmpliada, novoPedidoAberto, motoboyAberto, noHistorico, ponteLancandoId, ponteStatus, prontosEntrega.length, imprimirEtiquetaPedido, processarCodigoLido, lancarEImprimir, lancarNoDMaster, tentarFinalizar]);
 
   const pedidoCancelando = confirmandoCancelarId ? pedidos.find((p) => p.id === confirmandoCancelarId) ?? null : null;
   const pedidoConcluindoConfirm = confirmandoConcluirId ? pedidos.find((p) => p.id === confirmandoConcluirId) ?? null : null;
@@ -1375,11 +1567,21 @@ export default function PainelSeparacaoFila() {
               className="fila-chip sep-btn-novo-pedido"
               onClick={() => {
                 setPedidoEditando(null);
+                setTextoInicialWhatsapp(null);
                 setNovoPedidoAberto(true);
               }}
             >
               + Novo pedido
             </button>
+            {!noHistorico && prontosEntrega.length > 0 ? (
+              <button
+                type="button"
+                className={motoboyAberto ? "fila-chip is-ativo" : "fila-chip sep-btn-motoboy"}
+                onClick={() => setMotoboyAberto(true)}
+              >
+                Motoboy ({prontosEntrega.length})
+              </button>
+            ) : null}
             {!noHistorico && filaASeparar.length > 0 ? (
               <button
                 type="button"
@@ -1483,6 +1685,32 @@ export default function PainelSeparacaoFila() {
           </button>
           <button
             type="button"
+            className={autoAvancar ? "fila-chip is-ativo" : "fila-chip"}
+            aria-pressed={autoAvancar}
+            onClick={() => {
+              const proximo = !autoAvancar;
+              setAutoAvancar(proximo);
+              try { window.localStorage.setItem(CHAVE_AUTO_AVANCAR, proximo ? "1" : "0"); } catch { /* ignore */ }
+            }}
+          >
+            Auto-avançar p/ próximo pedido: {autoAvancar ? "Ligado" : "Desligado"}
+          </button>
+          {notifPermissao !== "indisponivel" ? (
+            <button
+              type="button"
+              className={notifPermissao === "granted" ? "fila-chip is-ativo" : "fila-chip"}
+              disabled={notifPermissao === "denied"}
+              onClick={() => {
+                if (typeof Notification !== "undefined" && Notification.permission !== "granted") {
+                  void Notification.requestPermission().then((p) => setNotifPermissao(p));
+                }
+              }}
+            >
+              Notificação Windows: {notifPermissao === "granted" ? "Ativa" : notifPermissao === "denied" ? "Bloqueada" : "Ativar"}
+            </button>
+          ) : null}
+          <button
+            type="button"
             className={impressaoSilenciosa ? "fila-chip is-ativo" : "fila-chip"}
             aria-pressed={impressaoSilenciosa}
             onClick={() => {
@@ -1583,6 +1811,26 @@ export default function PainelSeparacaoFila() {
                       </select>
                     </label>
                   ) : null}
+                  {ponteStatus.suportaEscPosRaw ? (
+                    <label className="fila-atendente-campo">
+                      <span>Modo de impressão</span>
+                      <select
+                        value={ponteModoImpressao}
+                        onChange={(e) => setPonteModoImpressao(e.target.value as ModoImpressaoPonte)}
+                      >
+                        <option value="escpos">ESC/POS Térmica Direta (ultra-rápida)</option>
+                        <option value="html">HTML Silencioso (driver gráfico)</option>
+                      </select>
+                    </label>
+                  ) : null}
+                  <button
+                    type="button"
+                    className={ponteBloquearEntrada ? "fila-chip is-ativo" : "fila-chip"}
+                    aria-pressed={ponteBloquearEntrada}
+                    onClick={() => setPonteBloquearEntrada((v) => !v)}
+                  >
+                    Trava anti-esbarrão: {ponteBloquearEntrada ? "Ligada" : "Desligada"}
+                  </button>
                   <button
                     type="button"
                     className="fila-chip is-ativo"
@@ -1799,6 +2047,11 @@ export default function PainelSeparacaoFila() {
                 })}
               </ul>
             )}
+            {!noHistorico ? (
+              <p className="sep-atalhos-dica" aria-hidden="true">
+                Atalhos: <kbd>F2</kbd> Novo · <kbd>F4</kbd> DMaster · <kbd>F8</kbd> Concluir · <kbd>↑↓</kbd> Fila
+              </p>
+            ) : null}
           </aside>
 
           <main className="sep-foco-col" aria-label="Pedido selecionado">
@@ -1881,17 +2134,115 @@ export default function PainelSeparacaoFila() {
           </div>
         </div>
       ) : null}
+      {motoboyAberto ? (
+        <div className="pvenda-modal-fundo" onMouseDown={(event) => { if (event.target === event.currentTarget && !despachandoMotoboy) setMotoboyAberto(false); }}>
+          <div
+            className="pvenda-modal sep-motoboy-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="sep-motoboy-titulo"
+            onKeyDown={(event) => { if (event.key === "Escape" && !despachandoMotoboy) setMotoboyAberto(false); }}
+          >
+            <div className="sep-novo-topo">
+              <div>
+                <h2 id="sep-motoboy-titulo">Saída do motoboy ({resumoMotoboy.quantidade} sacola{resumoMotoboy.quantidade === 1 ? "" : "s"})</h2>
+                <p className="sep-detalhe-sub">Confira troco, maquininha e receitas antes de liberar o lote.</p>
+              </div>
+              <button type="button" className="sep-novo-fechar" onClick={() => setMotoboyAberto(false)} disabled={despachandoMotoboy} aria-label="Fechar">✕</button>
+            </div>
+
+            <div className="sep-motoboy-resumo">
+              <div className="sep-motoboy-kpi">
+                <span>Troco total</span>
+                <strong className={resumoMotoboy.trocoTotalCentavos > 0 ? "is-alerta" : ""}>{dinheiro(resumoMotoboy.trocoTotalCentavos)}</strong>
+              </div>
+              <div className="sep-motoboy-kpi">
+                <span>Maquininha</span>
+                <strong className={resumoMotoboy.precisaMaquininha ? "is-alerta" : ""}>{resumoMotoboy.precisaMaquininha ? "SIM — LEVAR" : "Não precisa"}</strong>
+              </div>
+              <div className="sep-motoboy-kpi">
+                <span>Receitas a reter</span>
+                <strong className={resumoMotoboy.codigosReceita.length > 0 ? "is-perigo" : ""}>
+                  {resumoMotoboy.codigosReceita.length > 0 ? `#${resumoMotoboy.codigosReceita.join(", #")}` : "Nenhuma"}
+                </strong>
+              </div>
+            </div>
+
+            {prontosEntrega.length === 0 ? (
+              <p className="pvendas-vazio">Nenhuma entrega marcada como Pronta no momento.</p>
+            ) : (
+              <ul className="sep-motoboy-lista">
+                {prontosEntrega.map((p) => {
+                  const marcado = motoboySelecionados[p.id] !== false;
+                  const resumoItem = resumirLoteMotoboy([p]).itens[0];
+                  return (
+                    <li key={p.id}>
+                      <label className={marcado ? "sep-motoboy-item is-marcado" : "sep-motoboy-item"}>
+                        <input
+                          type="checkbox"
+                          checked={marcado}
+                          onChange={(e) => setMotoboySelecionados((atual) => ({ ...atual, [p.id]: e.target.checked }))}
+                        />
+                        <div className="sep-motoboy-item-info">
+                          <strong>#{p.codigo} · {resumoItem.clienteNome}</strong>
+                          <span>{resumoItem.endereco}</span>
+                          <span className="sep-motoboy-item-pag">
+                            {resumoItem.pagamentoResumo}
+                            {resumoItem.receita ? " · RETER RECEITA" : ""}
+                            {resumoItem.geladeira ? " · GELADEIRA" : ""}
+                          </span>
+                        </div>
+                      </label>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+
+            <div className="sep-motoboy-acoes">
+              <button
+                type="button"
+                className="sep-btn-principal"
+                disabled={despachandoMotoboy || resumoMotoboy.quantidade === 0}
+                onClick={() => void despacharLoteMotoboy(true)}
+              >
+                {despachandoMotoboy ? "Concluindo lote…" : `Imprimir romaneio + Concluir (${resumoMotoboy.quantidade})`}
+              </button>
+              <button
+                type="button"
+                className="sep-btn-secundario"
+                disabled={despachandoMotoboy || resumoMotoboy.quantidade === 0}
+                onClick={() => imprimirRomaneioMotoboy()}
+              >
+                Só imprimir romaneio
+              </button>
+              <button
+                type="button"
+                className="sep-btn-secundario"
+                disabled={despachandoMotoboy}
+                onClick={() => setMotoboyAberto(false)}
+              >
+                Fechar
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
       <ModalNovoPedido
         aberto={novoPedidoAberto}
         pedidoEditando={pedidoEditando}
+        textoInicialWhatsapp={textoInicialWhatsapp}
         aoFechar={() => {
           setNovoPedidoAberto(false);
           setPedidoEditando(null);
+          setTextoInicialWhatsapp(null);
         }}
         aoCriar={(novoId) => {
           pedidoRecemCriadoRef.current = novoId;
           setNovoPedidoAberto(false);
           setPedidoEditando(null);
+          setTextoInicialWhatsapp(null);
           setLoteAberto(false);
           setBusca("");
           setAba("a_separar");

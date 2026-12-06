@@ -1,9 +1,9 @@
 ﻿#Requires -Version 5.1
 <#
-  Ponte DMaster PDV — União Farma Sabará (v1.4)
+  Ponte DMaster PDV — União Farma Sabará (v1.5)
   Servidor local (127.0.0.1:47821) que:
-  1) Recebe os itens do painel /interno/separacao e digita no DMaster PDV simulando leitor USB real.
-  2) Imprime etiquetas 80mm silenciosamente na impressora termica padrao/escolhida sem janela do Chrome.
+  1) Recebe os itens do painel /interno/separacao e digita no DMaster PDV simulando leitor USB real (com trava anti-esbarrao BlockInput).
+  2) Imprime etiquetas e romaneios 80mm silenciosamente em ESC/POS RAW nativo (< 0,3s) ou HTML silencioso sem janela do Chrome.
 #>
 
 [CmdletBinding()]
@@ -84,9 +84,65 @@ public static class PonteWin32 {
   [DllImport("user32.dll")]
   public static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
 
+  [DllImport("user32.dll", SetLastError = true)]
+  [return: MarshalAs(UnmanagedType.Bool)]
+  public static extern bool BlockInput([MarshalAs(UnmanagedType.Bool)] bool fBlockIt);
+
   [DllImport("winspool.drv", CharSet = CharSet.Unicode, SetLastError = true)]
   [return: MarshalAs(UnmanagedType.Bool)]
   public static extern bool SetDefaultPrinter(string pszPrinter);
+
+  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Ansi)]
+  public class DOCINFOA {
+    [MarshalAs(UnmanagedType.LPStr)] public string pDocName;
+    [MarshalAs(UnmanagedType.LPStr)] public string pOutputFile;
+    [MarshalAs(UnmanagedType.LPStr)] public string pDataType;
+  }
+
+  [DllImport("winspool.drv", EntryPoint = "OpenPrinterA", SetLastError = true, CharSet = CharSet.Ansi, ExactSpelling = true, CallingConvention = CallingConvention.StdCall)]
+  public static extern bool OpenPrinter([MarshalAs(UnmanagedType.LPStr)] string szPrinter, out IntPtr hPrinter, IntPtr pd);
+
+  [DllImport("winspool.drv", EntryPoint = "ClosePrinter", SetLastError = true, ExactSpelling = true, CallingConvention = CallingConvention.StdCall)]
+  public static extern bool ClosePrinter(IntPtr hPrinter);
+
+  [DllImport("winspool.drv", EntryPoint = "StartDocPrinterA", SetLastError = true, CharSet = CharSet.Ansi, ExactSpelling = true, CallingConvention = CallingConvention.StdCall)]
+  public static extern bool StartDocPrinter(IntPtr hPrinter, int level, [In, MarshalAs(UnmanagedType.LPStruct)] DOCINFOA di);
+
+  [DllImport("winspool.drv", EntryPoint = "EndDocPrinter", SetLastError = true, ExactSpelling = true, CallingConvention = CallingConvention.StdCall)]
+  public static extern bool EndDocPrinter(IntPtr hPrinter);
+
+  [DllImport("winspool.drv", EntryPoint = "StartPagePrinter", SetLastError = true, ExactSpelling = true, CallingConvention = CallingConvention.StdCall)]
+  public static extern bool StartPagePrinter(IntPtr hPrinter);
+
+  [DllImport("winspool.drv", EntryPoint = "EndPagePrinter", SetLastError = true, ExactSpelling = true, CallingConvention = CallingConvention.StdCall)]
+  public static extern bool EndPagePrinter(IntPtr hPrinter);
+
+  [DllImport("winspool.drv", EntryPoint = "WritePrinter", SetLastError = true, ExactSpelling = true, CallingConvention = CallingConvention.StdCall)]
+  public static extern bool WritePrinter(IntPtr hPrinter, IntPtr pBytes, int dwCount, out int dwWritten);
+
+  public static bool EnviarBytesRawImpressora(string nomeImpressora, byte[] dados) {
+    IntPtr hPrinter = IntPtr.Zero;
+    IntPtr pUnmanagedBytes = IntPtr.Zero;
+    var di = new DOCINFOA { pDocName = "Uniao Farma 80mm", pDataType = "RAW" };
+    bool sucesso = false;
+    try {
+      if (!OpenPrinter(nomeImpressora.Normalize(), out hPrinter, IntPtr.Zero)) return false;
+      if (StartDocPrinter(hPrinter, 1, di)) {
+        if (StartPagePrinter(hPrinter)) {
+          pUnmanagedBytes = Marshal.AllocCoTaskMem(dados.Length);
+          Marshal.Copy(dados, 0, pUnmanagedBytes, dados.Length);
+          int escritos = 0;
+          sucesso = WritePrinter(hPrinter, pUnmanagedBytes, dados.Length, out escritos);
+          EndPagePrinter(hPrinter);
+        }
+        EndDocPrinter(hPrinter);
+      }
+      return sucesso;
+    } finally {
+      if (pUnmanagedBytes != IntPtr.Zero) Marshal.FreeCoTaskMem(pUnmanagedBytes);
+      if (hPrinter != IntPtr.Zero) ClosePrinter(hPrinter);
+    }
+  }
 
   public const int SW_SHOW = 5;
   public const int SW_RESTORE = 9;
@@ -202,6 +258,8 @@ function Carregar-Config {
     filtroJanela = "DMASTER"
     modoQuantidade = "repetir"
     impressora = ""
+    modoImpressao = "escpos"
+    bloquearEntrada = $true
     atrasoEntreItensMs = 320
     atrasoEntreTeclasMs = 15
     atrasoFocoMs = 300
@@ -213,6 +271,8 @@ function Carregar-Config {
       if ($null -ne $lido.filtroJanela -and ([string]$lido.filtroJanela).Trim()) { $padrao.filtroJanela = ([string]$lido.filtroJanela).Trim() }
       if ($lido.modoQuantidade -in @("repetir", "multiplicador_x", "multiplicador_asterisco")) { $padrao.modoQuantidade = [string]$lido.modoQuantidade }
       if ($null -ne $lido.impressora) { $padrao.impressora = ([string]$lido.impressora).Trim() }
+      if ($lido.modoImpressao -in @("escpos", "html")) { $padrao.modoImpressao = [string]$lido.modoImpressao }
+      if ($null -ne $lido.bloquearEntrada) { $padrao.bloquearEntrada = [bool]$lido.bloquearEntrada }
       if ($lido.atrasoEntreItensMs -as [int]) { $padrao.atrasoEntreItensMs = [Math]::Max(120, [Math]::Min(2000, [int]$lido.atrasoEntreItensMs)) }
       if ($lido.atrasoEntreTeclasMs -as [int]) { $padrao.atrasoEntreTeclasMs = [Math]::Max(5, [Math]::Min(100, [int]$lido.atrasoEntreTeclasMs)) }
       if ($lido.atrasoFocoMs -as [int]) { $padrao.atrasoFocoMs = [Math]::Max(150, [Math]::Min(2000, [int]$lido.atrasoFocoMs)) }
@@ -382,14 +442,15 @@ $Listener.Start()
 
 Clear-Host
 Write-Host "============================================================" -ForegroundColor Cyan
-Write-Host "  PONTE DMASTER PDV - UNIAO FARMA SABARA (v1.4 ATIVA)" -ForegroundColor Cyan
+Write-Host "  PONTE DMASTER PDV - UNIAO FARMA SABARA (v1.5 ATIVA)" -ForegroundColor Cyan
 Write-Host "============================================================" -ForegroundColor Cyan
 Write-Host ""
 Write-Host "  Endereco local : $Prefixo" -ForegroundColor Green
 Write-Host "  Chave da ponte : $($Config.token)" -ForegroundColor Yellow
 Write-Host "  Janela alvo    : $($Config.filtroJanela)" -ForegroundColor White
 Write-Host "  Modo qtd       : $($Config.modoQuantidade)" -ForegroundColor White
-Write-Host "  Impressora     : $(if ($Config.impressora) { $Config.impressora } else { 'Padrao do Windows' })" -ForegroundColor White
+Write-Host "  Impressora     : $(if ($Config.impressora) { $Config.impressora } else { 'Padrao do Windows' }) ($($Config.modoImpressao))" -ForegroundColor White
+Write-Host "  Trava teclado  : $(if ($Config.bloquearEntrada) { 'LIGADA (BlockInput)' } else { 'DESLIGADA' })" -ForegroundColor White
 Write-Host "  Administrador  : $(if ($Admin) { 'SIM' } else { 'NAO' })" -ForegroundColor $(if ($Admin) { "Green" } else { "Yellow" })
 Write-Host ""
 Write-Host "  Mantenha esta janela minimizada enquanto usar o balcao." -ForegroundColor Gray
@@ -435,14 +496,17 @@ try {
         $autenticado = ($tokenInformado -eq $Config.token)
         Enviar-RespostaJson $res 200 @{
           ok = $true
-          versao = "1.4.0"
+          versao = "1.5.0"
           administrador = $Admin
           autenticado = $autenticado
           ocupado = $Ocupado
           filtroJanela = $Config.filtroJanela
           modoQuantidade = $Config.modoQuantidade
           impressora = $Config.impressora
+          modoImpressao = $Config.modoImpressao
+          bloquearEntrada = [bool]$Config.bloquearEntrada
           suportaImpressaoSilenciosa = $true
+          suportaEscPosRaw = $true
           atrasoEntreItensMs = $Config.atrasoEntreItensMs
           janelaEncontrada = ($null -ne $janela)
           tituloJanela = if ($janela) { $janela.titulo } else { $null }
@@ -487,21 +551,54 @@ try {
         if ($null -ne $dados.impressora) {
           $Config.impressora = ([string]$dados.impressora).Trim().Substring(0, [Math]::Min(120, ([string]$dados.impressora).Trim().Length))
         }
+        if ($dados.modoImpressao -in @("escpos", "html")) {
+          $Config.modoImpressao = [string]$dados.modoImpressao
+        }
+        if ($null -ne $dados.bloquearEntrada) {
+          $Config.bloquearEntrada = [bool]$dados.bloquearEntrada
+        }
         if ($dados.atrasoEntreItensMs -as [int]) {
           $Config.atrasoEntreItensMs = [Math]::Max(120, [Math]::Min(2000, [int]$dados.atrasoEntreItensMs))
         }
         Salvar-Config $Config
         $janela = Encontrar-JanelaDMaster $Config.filtroJanela
-        Write-Host "[$(Get-Date -Format 'HH:mm:ss')] Config atualizada: janela='$($Config.filtroJanela)' modo='$($Config.modoQuantidade)' impressora='$($Config.impressora)'" -ForegroundColor DarkCyan
+        Write-Host "[$(Get-Date -Format 'HH:mm:ss')] Config atualizada: janela='$($Config.filtroJanela)' modo='$($Config.modoQuantidade)' impressora='$($Config.impressora)' print='$($Config.modoImpressao)' trava=$($Config.bloquearEntrada)" -ForegroundColor DarkCyan
         Enviar-RespostaJson $res 200 @{
           ok = $true
           filtroJanela = $Config.filtroJanela
           modoQuantidade = $Config.modoQuantidade
           impressora = $Config.impressora
+          modoImpressao = $Config.modoImpressao
+          bloquearEntrada = [bool]$Config.bloquearEntrada
           atrasoEntreItensMs = $Config.atrasoEntreItensMs
           janelaEncontrada = ($null -ne $janela)
           tituloJanela = if ($janela) { $janela.titulo } else { $null }
         } $origem
+        continue
+      }
+
+      if ($metodo -eq "POST" -and $caminho -eq "/imprimir-raw") {
+        $leitor = New-Object System.IO.StreamReader($req.InputStream, [System.Text.Encoding]::UTF8)
+        $corpoTexto = $leitor.ReadToEnd()
+        $leitor.Close()
+        $dados = $corpoTexto | ConvertFrom-Json
+        $rawBase64 = if ($dados.rawBase64) { [string]$dados.rawBase64 } else { "" }
+        if ([string]::IsNullOrWhiteSpace($rawBase64)) {
+          Enviar-RespostaJson $res 400 @{ ok = $false; erro = "raw_vazio" } $origem
+          continue
+        }
+        $bytesRaw = [System.Convert]::FromBase64String($rawBase64)
+        $impAlvo = if ($dados.impressora -and ([string]$dados.impressora).Trim()) { ([string]$dados.impressora).Trim() } else { $Config.impressora }
+        if ([string]::IsNullOrWhiteSpace($impAlvo)) {
+          $impAlvo = (New-Object System.Drawing.Printing.PrinterSettings).PrinterName
+        }
+        Write-Host "[$(Get-Date -Format 'HH:mm:ss')] Imprimindo ESC/POS RAW ($($bytesRaw.Length) bytes) em '$impAlvo'..." -ForegroundColor Cyan
+        $enviado = [PonteWin32]::EnviarBytesRawImpressora($impAlvo, $bytesRaw)
+        if (-not $enviado) {
+          Enviar-RespostaJson $res 500 @{ ok = $false; erro = "falha_spooler_raw"; impressora = $impAlvo } $origem
+          continue
+        }
+        Enviar-RespostaJson $res 200 @{ ok = $true; impressora = $impAlvo; bytes = $bytesRaw.Length; modo = "escpos" } $origem
         continue
       }
 
@@ -551,6 +648,7 @@ try {
         }
 
         $Ocupado = $true
+        $entradaBloqueada = $false
         try {
           $hwnd = [IntPtr]::new([long]$janela.handle)
           $pidAlvo = [uint32]$janela.pid
@@ -578,7 +676,10 @@ try {
           }
 
           Start-Sleep -Milliseconds $Config.atrasoFocoMs
-          Write-Host "[$(Get-Date -Format 'HH:mm:ss')] Lancando pedido #$codigoPedido em '$($janela.titulo)' (handle=$($janela.handle), PID $pidAlvo, $($itensEntrada.Count) item(ns))..." -ForegroundColor Green
+          if ($Config.bloquearEntrada -and $Admin) {
+            $entradaBloqueada = [PonteWin32]::BlockInput($true)
+          }
+          Write-Host "[$(Get-Date -Format 'HH:mm:ss')] Lancando pedido #$codigoPedido em '$($janela.titulo)' (handle=$($janela.handle), PID $pidAlvo, $($itensEntrada.Count) item(ns), trava=$entradaBloqueada)..." -ForegroundColor Green
 
           $lancados = 0
           $unidadesLancadas = 0
@@ -635,6 +736,9 @@ try {
             } $origem
           }
         } finally {
+          if ($entradaBloqueada) {
+            [void][PonteWin32]::BlockInput($false)
+          }
           $Ocupado = $false
         }
         continue
