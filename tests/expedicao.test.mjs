@@ -192,6 +192,8 @@ test("gerarHtmlEtiquetaSacola exibe e escapa dados do cliente quando informados"
   assert.ok(!html.includes("Troco"));
   assert.ok(!html.includes("Recolher receita"));
   assert.ok(!html.includes("Geladeira"));
+  assert.ok(html.includes("Rota no Google Maps"));
+  assert.ok(html.includes("<svg"));
 });
 
 test("linkItemEmFalta, linkWhatsappCliente e proximaEtapaSeparacao funcionam corretamente", () => {

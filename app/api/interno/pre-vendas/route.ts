@@ -328,18 +328,91 @@ export async function PUT(request: Request) {
   return Response.json({ ok: true, totalCentavos: resultado.totalCentavos, itens: resultado.itens, mudancas: resultado.mudancas, editadoEm: agora }, { headers: SEM_CACHE });
 }
 
-/** Atualiza o andamento após a equipe localizar a conversa pelo código curto. */
+/** Atualiza o andamento ou edita os dados/itens de um pedido aberto. */
 export async function PATCH(request: Request) {
-  const corpo = (await request.json().catch(() => null)) as { id?: unknown; status?: unknown } | null;
+  const corpo = (await request.json().catch(() => null)) as {
+    id?: unknown;
+    status?: unknown;
+    acao?: unknown;
+    unidade?: unknown;
+    modo?: unknown;
+    itens?: unknown;
+    comReceita?: unknown;
+    taxaEntregaCentavos?: unknown;
+    cliente?: unknown;
+  } | null;
   const id = typeof corpo?.id === "string" ? corpo.id.trim() : "";
-  const status = corpo?.status;
-  if (!/^[0-9a-f-]{36}$/i.test(id) || !["nova", "atendimento", "concluida", "cancelada"].includes(String(status))) {
-    return Response.json({ ok: false, erro: "pedido_invalido" }, { status: 400, headers: SEM_CACHE });
+  if (!/^[0-9a-f-]{36}$/i.test(id)) {
+    return Response.json({ ok: false, erro: "pedido_invalido", mensagem: "Pedido inválido." }, { status: 400, headers: SEM_CACHE });
   }
+
   const db = banco() as Banco | null;
-  if (!db) return Response.json({ ok: false, erro: "sem_banco" }, { status: 503, headers: SEM_CACHE });
+  if (!db) return Response.json({ ok: false, erro: "sem_banco", mensagem: "Banco indisponível." }, { status: 503, headers: SEM_CACHE });
   await prepararTabela(db);
   await garantirColunasRetirada(db as unknown as BancoCompleto);
+
+  if (corpo?.acao === "editar") {
+    const unidade = typeof corpo.unidade === "string" && UNIDADES_INTERNAS.has(corpo.unidade) ? corpo.unidade : "nacoes";
+    const modo = typeof corpo.modo === "string" && MODOS_INTERNOS.has(corpo.modo) ? (corpo.modo as "retirar" | "casa") : "casa";
+    if (!Array.isArray(corpo.itens) || corpo.itens.length < 1 || corpo.itens.length > 40) {
+      return Response.json({ ok: false, erro: "sem_itens", mensagem: "Adicione pelo menos 1 produto ao pedido." }, { status: 400, headers: SEM_CACHE });
+    }
+    const itens: Array<{ nome: string; quantidade: number; precoCentavos: number; ean?: string }> = [];
+    for (const bruto of corpo.itens as Array<{ nome?: unknown; quantidade?: unknown; precoCentavos?: unknown; slug?: unknown; ean?: unknown }>) {
+      const slug = typeof bruto?.slug === "string" ? bruto.slug.trim() : "";
+      const doCatalogo = slug ? itemDoCatalogo(slug) : null;
+      const nome = doCatalogo?.nome ?? (typeof bruto?.nome === "string" ? bruto.nome.replace(/\s+/g, " ").trim().slice(0, 180) : "");
+      const quantidade = Number(bruto?.quantidade);
+      const precoCentavos = doCatalogo?.precoCentavos ?? Number(bruto?.precoCentavos);
+      if (!nome || !Number.isInteger(quantidade) || quantidade < 1 || quantidade > 20 || !Number.isInteger(precoCentavos) || precoCentavos < 1 || precoCentavos > 10_000_000) {
+        return Response.json({ ok: false, erro: "item_invalido", mensagem: "Confira o nome, a quantidade (1 a 20) e o preço de cada produto." }, { status: 400, headers: SEM_CACHE });
+      }
+      const eanLimpo = typeof bruto?.ean === "string" ? bruto.ean.replace(/\D/g, "") : "";
+      const ean = (slug ? eanDoSlug(slug) : null) ?? (eanLimpo.length >= 6 && eanLimpo.length <= 14 ? eanLimpo : null);
+      itens.push({ nome, quantidade, precoCentavos, ...(ean ? { ean } : {}) });
+    }
+    const total = itens.reduce((soma, item) => soma + item.precoCentavos * item.quantidade, 0);
+    if (!Number.isSafeInteger(total) || total > 500_000_000) {
+      return Response.json({ ok: false, erro: "total_invalido", mensagem: "Total do pedido inválido." }, { status: 400, headers: SEM_CACHE });
+    }
+    const cliente = validarCliente(modo, corpo.cliente);
+    const bairroDoCliente = corpo.cliente && typeof corpo.cliente === "object" ? (corpo.cliente as Record<string, unknown>).bairro : undefined;
+    const taxaExplicita = Number.isInteger(corpo.taxaEntregaCentavos) && Number(corpo.taxaEntregaCentavos) >= 0 && Number(corpo.taxaEntregaCentavos) <= 50_000
+      ? Number(corpo.taxaEntregaCentavos)
+      : null;
+    const taxaEntrega = modo === "casa" ? (taxaExplicita !== null ? taxaExplicita : taxaEntregaDoBairro(bairroDoCliente)) : 0;
+    const avisoTelefone = modo === "retirar" ? telefoneDoAviso(modo, cliente.telefone) : null;
+    const comReceita = corpo.comReceita === true ? 1 : 0;
+    const agora = new Date().toISOString();
+
+    const resultado = await db.prepare(
+      "UPDATE pre_venda SET unidade = ?, modo = ?, itens_json = ?, total_centavos = ?, atualizado_em = ?, aviso_telefone = ?, com_receita = ?, cliente_nome = ?, cliente_endereco = ?, cliente_telefone = ?, forma_pagamento = ?, taxa_entrega_centavos = ? WHERE id = ? AND status IN ('nova', 'atendimento')",
+    )
+      .bind(unidade, modo, JSON.stringify(itens), total, agora, avisoTelefone, comReceita, cliente.nome, cliente.endereco, cliente.telefone, cliente.pagamento, taxaEntrega, id)
+      .run();
+    if (!resultado.meta?.changes) {
+      return Response.json({ ok: false, erro: "nao_encontrada", mensagem: "Pedido não encontrado ou já encerrado." }, { status: 404, headers: SEM_CACHE });
+    }
+    // Alinha o tamanho do array de logística ao novo array de itens para evitar divergência na conferência.
+    try {
+      await db.exec("CREATE TABLE IF NOT EXISTS pedido_logistica (pre_venda_id TEXT PRIMARY KEY, etapa TEXT NOT NULL DEFAULT 'pendente', itens_json TEXT NOT NULL DEFAULT '[]', responsavel TEXT, atualizado_em TEXT NOT NULL, historico_json TEXT NOT NULL DEFAULT '[]')");
+      const logAtual = await db.prepare("SELECT itens_json FROM pedido_logistica WHERE pre_venda_id = ?").bind(id).first<{ itens_json: string }>();
+      if (logAtual) {
+        let antigos: Array<{ estado: string; nota: string }> = [];
+        try { antigos = JSON.parse(logAtual.itens_json); } catch { antigos = []; }
+        const alinhados = itens.map((_, i) => antigos[i] ?? { estado: "pendente", nota: "" });
+        await db.prepare("UPDATE pedido_logistica SET itens_json = ?, atualizado_em = ? WHERE pre_venda_id = ?")
+          .bind(JSON.stringify(alinhados), agora, id).run();
+      }
+    } catch { /* tabela opcional */ }
+
+    return Response.json({ ok: true, id }, { headers: SEM_CACHE });
+  }
+
+  const status = corpo?.status;
+  if (!["nova", "atendimento", "concluida", "cancelada"].includes(String(status))) {
+    return Response.json({ ok: false, erro: "pedido_invalido" }, { status: 400, headers: SEM_CACHE });
+  }
   // Concluída: o WhatsApp do aviso e os dados do cliente (nome, endereço, celular, pagamento) não servem mais e são apagados.
   // Cancelada: os dados ficam na aba Cancelados (apagados em até 90 dias, pela rotina de limpeza).
   const encerrada = status === "concluida";

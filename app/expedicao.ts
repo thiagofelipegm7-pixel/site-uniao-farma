@@ -1,3 +1,4 @@
+import qrcode from "qrcode-generator";
 import { normalizarTelefone } from "./reserva/lembrete-recompra";
 import { unidadeDaRetirada } from "./retirada";
 
@@ -365,6 +366,21 @@ function formatarDataHoraSp(iso: string): string {
   }).format(dt);
 }
 
+/** Gera um QR Code SVG preto-e-branco nítido para impressão térmica 80mm. */
+function gerarQrSvgMapa(endereco: string): string {
+  try {
+    const destino = `${endereco}, Sabará - MG`;
+    const url = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(destino)}`;
+    const qr = qrcode(0, "M");
+    qr.addData(url);
+    qr.make();
+    const svg = qr.createSvgTag({ cellSize: 3, margin: 1, scalable: true });
+    return `<section class="mapa-qr"><div class="mapa-qr-svg">${svg}</div><div class="mapa-qr-texto"><strong>Rota no Google Maps</strong><span>Aponte a câmera para abrir o endereço</span></div></section>`;
+  } catch {
+    return "";
+  }
+}
+
 /** Gera HTML pronto para impressão térmica (80mm) ou A4 da etiqueta de sacola. */
 export function gerarHtmlEtiquetaSacola(dados: DadosEtiquetaSacola): string {
   const nomeUnidade = unidadeDaRetirada(dados.unidade).shortName;
@@ -386,6 +402,7 @@ export function gerarHtmlEtiquetaSacola(dados: DadosEtiquetaSacola): string {
   const clienteNome = dados.cliente?.nome?.trim() ?? "";
   const clienteEndereco = dados.cliente?.endereco?.trim() ?? "";
   const clienteTelefone = dados.cliente?.telefone?.trim() ?? "";
+  const blocoQrMapa = dados.modo === "casa" && clienteEndereco.length >= 4 ? gerarQrSvgMapa(clienteEndereco) : "";
   const blocoCliente =
     clienteNome || clienteEndereco || clienteTelefone
       ? `<section class="cliente">${clienteNome ? `<div><strong>${escaparHtml(clienteNome)}</strong></div>` : ""}${clienteTelefone ? `<div>${escaparHtml(clienteTelefone)}</div>` : ""}${clienteEndereco ? `<div>${escaparHtml(clienteEndereco)}</div>` : ""}</section>`
@@ -438,6 +455,10 @@ export function gerarHtmlEtiquetaSacola(dados: DadosEtiquetaSacola): string {
     .flag { font-size: 10px; font-weight: 700; border: 1px solid #000; padding: 2px 5px; border-radius: 3px; }
     .flag.ativa { background: #000; color: #fff; }
     .obs { margin-top: 8px; padding: 5px; border: 1px solid #000; font-size: 11px; word-break: break-word; }
+    .mapa-qr { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding-top: 8px; border-top: 1px dashed #000; }
+    .mapa-qr-svg { width: 22mm; height: 22mm; flex: none; }
+    .mapa-qr-svg svg { width: 100%; height: 100%; display: block; }
+    .mapa-qr-texto { display: grid; gap: 2px; font-size: 10px; line-height: 1.25; }
     @media print { body { padding: 0; } }
   </style>
 </head>
@@ -460,6 +481,7 @@ export function gerarHtmlEtiquetaSacola(dados: DadosEtiquetaSacola): string {
   ${dados.opcoes.pagamento ? `<div class="resp"><strong>Pagamento:</strong> ${escaparHtml(ROTULO_PAGAMENTO[dados.opcoes.pagamento])}</div>` : ""}
   ${blocoFlags}
   ${obs ? `<div class="obs"><strong>Obs.:</strong> ${escaparHtml(obs)}</div>` : ""}
+  ${blocoQrMapa}
 </body>
 </html>`;
 }

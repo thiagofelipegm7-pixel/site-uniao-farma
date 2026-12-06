@@ -34,6 +34,16 @@ const SEM_DADO = "Não informado pelo cliente";
 const dinheiro = (centavos: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(centavos / 100);
 const UNIDADE: Record<string, string> = { fatima: "Nossa Senhora de Fátima", nacoes: "Nações Unidas", itacolomi: "Itacolomi" };
 const dataHora = (texto: string) => new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Sao_Paulo" }).format(new Date(texto));
+function tempoSlaLegivel(minutos: number): string {
+  if (minutos < 60) return `${minutos} min`;
+  if (minutos < 1440) {
+    const h = Math.floor(minutos / 60);
+    const m = minutos % 60;
+    return m > 0 ? `${h}h ${m}m` : `${h}h`;
+  }
+  const d = Math.floor(minutos / 1440);
+  return `${d}d`;
+}
 
 const CHAVE_RESPONSAVEL = "uf_separacao_responsavel";
 const CHAVE_SOM = "uf_separacao_som";
@@ -42,7 +52,6 @@ const CHAVE_PONTE_LANCADOS = "uf_ponte_dmaster_lancados";
 const ETAPAS_PRONTAS = new Set(["pronto", "em_entrega", "aguardando_retirada"]);
 
 type AbaFila = "a_separar" | "aguardando_cliente" | "prontos" | "concluidos" | "cancelados";
-type FiltroRapido = "todos" | "casa" | "retirar" | "atrasados";
 
 let audioCtxCompartilhado: AudioContext | null = null;
 
@@ -111,11 +120,11 @@ export default function PainelSeparacaoFila({ pedidoId, linkInvalido }: {
   const [pedidos, setPedidos] = useState<PreVendaOperacional[]>([]);
   const [busca, setBusca] = useState("");
   const [aba, setAba] = useState<AbaFila>("a_separar");
-  const [filtroModo, setFiltroModo] = useState<FiltroRapido>("todos");
   const [selecionadoId, setSelecionadoId] = useState<string | null>(pedidoId ?? null);
   const [mobileDetalheAberto, setMobileDetalheAberto] = useState(Boolean(pedidoId));
   const [ajustesAberto, setAjustesAberto] = useState(false);
   const [novoPedidoAberto, setNovoPedidoAberto] = useState(false);
+  const [pedidoEditando, setPedidoEditando] = useState<PreVendaOperacional | null>(null);
   const [loteAberto, setLoteAberto] = useState(false);
   const [lotePegos, setLotePegos] = useState<Record<string, boolean>>({});
   const [dandoBaixaLote, setDandoBaixaLote] = useState(false);
@@ -151,6 +160,7 @@ export default function PainelSeparacaoFila({ pedidoId, linkInvalido }: {
   const buscaRef = useRef<HTMLInputElement>(null);
   const scannerRef = useRef<HTMLInputElement>(null);
   const tituloOriginalRef = useRef<string | null>(null);
+  const pedidoRecemCriadoRef = useRef<string | null>(null);
   const pedidosRef = useRef<PreVendaOperacional[]>([]);
   const bipadosRef = useRef<Record<string, number>>({});
   const versaoLogisticaRef = useRef<Map<string, string | null>>(new Map());
@@ -421,11 +431,6 @@ export default function PainelSeparacaoFila({ pedidoId, linkInvalido }: {
     () => abertos.filter((p) => !ETAPAS_PRONTAS.has(p.logistica.etapa) && p.logistica.etapa !== "aguardando_cliente"),
     [abertos],
   );
-  const filaAguardandoCliente = useMemo(
-    () => abertos.filter((p) => p.logistica.etapa === "aguardando_cliente"),
-    [abertos],
-  );
-  const filaProntos = useMemo(() => abertos.filter((p) => ETAPAS_PRONTAS.has(p.logistica.etapa)), [abertos]);
   const itensPrateleira = useMemo(() => agruparItensPrateleira(filaASeparar), [filaASeparar]);
   const prateleiraPorSetor = useMemo(() => {
     const grupos = ORDEM_SETORES_PRATELEIRA.map((setor) => ({
@@ -438,21 +443,10 @@ export default function PainelSeparacaoFila({ pedidoId, linkInvalido }: {
   const totalPegosLote = useMemo(() => itensPrateleira.filter((it) => lotePegos[it.chave]).length, [itensPrateleira, lotePegos]);
   const noHistorico = aba === "concluidos" || aba === "cancelados";
 
-  const baseAtiva = aba === "a_separar" ? filaASeparar : aba === "aguardando_cliente" ? filaAguardandoCliente : filaProntos;
-  const contadoresRapidos = useMemo(() => ({
-    casa: baseAtiva.filter((p) => p.modo === "casa").length,
-    retirar: baseAtiva.filter((p) => p.modo === "retirar").length,
-    atrasados: baseAtiva.filter((p) => classificarSla(p.criadoEm, agoraMs).nivel !== "normal").length,
-  }), [baseAtiva, agoraMs]);
-
-  const filtradosAtivos = useMemo(() => {
-    const modoApi = filtroModo === "casa" || filtroModo === "retirar" ? filtroModo : "todos";
-    const porBusca = filtrarFilaExpedicao(baseAtiva, { etapa: "todas", modo: modoApi, busca });
-    if (filtroModo === "atrasados") {
-      return porBusca.filter((p) => classificarSla(p.criadoEm, agoraMs).nivel !== "normal");
-    }
-    return porBusca;
-  }, [baseAtiva, filtroModo, busca, agoraMs]);
+  const filtradosAtivos = useMemo(
+    () => filtrarFilaExpedicao(abertos, { etapa: "todas", modo: "todos", busca }),
+    [abertos, busca],
+  );
 
   const encerrados = useMemo(() => {
     const porStatus = (status: "concluida" | "cancelada") =>
@@ -473,6 +467,16 @@ export default function PainelSeparacaoFila({ pedidoId, linkInvalido }: {
     if (!lista.length) {
       setSelecionadoId(null);
       setMobileDetalheAberto(false);
+      return;
+    }
+    const recemCriado = pedidoRecemCriadoRef.current;
+    if (recemCriado && lista.some((p) => p.id === recemCriado)) {
+      pedidoRecemCriadoRef.current = null;
+      setSelecionadoId(recemCriado);
+      setMobileDetalheAberto(true);
+      window.setTimeout(() => {
+        document.getElementById(`fila-pedido-${recemCriado}`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      }, 60);
       return;
     }
     if (!selecionadoId || !lista.some((p) => p.id === selecionadoId)) {
@@ -882,6 +886,9 @@ export default function PainelSeparacaoFila({ pedidoId, linkInvalido }: {
     const pixEntrega = pedido.modo === "casa" && /\bpix\b/i.test(pedido.cliente?.pagamento ?? "");
     const cartaoEntrega = pedido.modo === "casa" && /cart[aã]o|d[eé]bito|cr[eé]dito/i.test(pedido.cliente?.pagamento ?? "");
     const dinheiroSemTroco = pedido.modo === "casa" && /dinheiro/i.test(pedido.cliente?.pagamento ?? "") && /sem troco/i.test(pedido.cliente?.pagamento ?? "");
+    const emProntos = !noHistorico && ETAPAS_PRONTAS.has(pedido.logistica.etapa);
+    const emAguardando = !noHistorico && pedido.logistica.etapa === "aguardando_cliente";
+    const emSeparacao = !noHistorico && !emProntos && !emAguardando;
 
     return (
       <article className="sep-detalhe-card">
@@ -895,13 +902,27 @@ export default function PainelSeparacaoFila({ pedidoId, linkInvalido }: {
 
         {/* Bloco 1: Contexto em 1 segundo */}
         <header className="sep-detalhe-topo">
-          <div className="sep-detalhe-titulo">
-            <span className="sep-codigo-grande">#{pedido.codigo}</span>
-            <span className={pedido.modo === "casa" ? "pvenda-modo-selo pvenda-modo-casa" : "pvenda-modo-selo"}>
-              {pedido.modo === "casa" ? "ENTREGA" : "RETIRADA"}
-            </span>
+          <div className="sep-detalhe-titulo-row">
+            <div className="sep-detalhe-titulo">
+              <span className="sep-codigo-grande">#{pedido.codigo}</span>
+              <span className={pedido.modo === "casa" ? "pvenda-modo-selo pvenda-modo-casa" : "pvenda-modo-selo"}>
+                {pedido.modo === "casa" ? "ENTREGA" : "RETIRADA"}
+              </span>
+              {!noHistorico ? (
+                <span className={`pvenda-sla pvenda-sla-${sla.nivel}`}>há {tempoSlaLegivel(sla.minutos)}</span>
+              ) : null}
+            </div>
             {!noHistorico ? (
-              <span className={`pvenda-sla pvenda-sla-${sla.nivel}`}>há {sla.minutos} min</span>
+              <button
+                type="button"
+                className="pvenda-mini-btn"
+                onClick={() => {
+                  setPedidoEditando(pedido);
+                  setNovoPedidoAberto(true);
+                }}
+              >
+                Editar pedido
+              </button>
             ) : null}
           </div>
           <p className="sep-detalhe-sub">
@@ -926,7 +947,7 @@ export default function PainelSeparacaoFila({ pedidoId, linkInvalido }: {
         {/* Bloco 2: O que pegar */}
         <section className="sep-bloco-itens" aria-label={`Produtos do pedido ${pedido.codigo}`}>
           <div className="sep-bloco-cabeca">
-            <h2>{aba === "a_separar" ? "1. Pegue os produtos (clique para riscar)" : "Produtos do pedido"}</h2>
+            <h2>{emSeparacao ? "1. Pegue os produtos (clique para riscar)" : "Produtos do pedido"}</h2>
             {!noHistorico ? (
               <span className="sep-progresso-pill" aria-live="polite">
                 {marcados}/{totalItens} separado{totalItens === 1 ? "" : "s"}
@@ -934,7 +955,7 @@ export default function PainelSeparacaoFila({ pedidoId, linkInvalido }: {
             ) : null}
           </div>
 
-          {aba === "a_separar" ? (
+          {emSeparacao ? (
             <form
               className="sep-scanner-form"
               onSubmit={(e) => {
@@ -1080,7 +1101,7 @@ export default function PainelSeparacaoFila({ pedidoId, linkInvalido }: {
                           </button>
                         </>
                       ) : null}
-                      {aba === "a_separar" ? (
+                      {emSeparacao ? (
                         <button
                           type="button"
                           className="sep-link-discreto sep-link-falta"
@@ -1089,16 +1110,7 @@ export default function PainelSeparacaoFila({ pedidoId, linkInvalido }: {
                         >
                           Em falta (avisar cliente)
                         </button>
-                      ) : (
-                        <a
-                          className="sep-link-discreto"
-                          href={faltaUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                        >
-                          Avisar no WhatsApp
-                        </a>
-                      )}
+                      ) : null}
                     </div>
                   ) : null}
                 </li>
@@ -1108,23 +1120,17 @@ export default function PainelSeparacaoFila({ pedidoId, linkInvalido }: {
         </section>
 
         {/* Bloco 3: UMA única ação principal óbvia para o passo atual */}
-        {aba === "a_separar" ? (
+        {emSeparacao ? (
           <section className="sep-acoes-principais" aria-label="Próximo passo">
             <button
               type="button"
               className="sep-btn-principal"
               disabled={salvandoId === pedido.id}
-              onClick={() => void concluirSeparacao(pedido, true)}
+              onClick={() => void concluirSeparacao(pedido, pedido.modo === "casa")}
             >
-              {tudoSeparado ? "Pronto · Imprimir etiqueta" : "Tudo separado · Imprimir etiqueta"}
-            </button>
-            <button
-              type="button"
-              className="sep-btn-secundario"
-              disabled={salvandoId === pedido.id}
-              onClick={() => void concluirSeparacao(pedido, false)}
-            >
-              Marcar pronto sem imprimir
+              {pedido.modo === "casa"
+                ? (tudoSeparado ? "Pronto · Imprimir etiqueta" : "Tudo separado · Imprimir etiqueta")
+                : (tudoSeparado ? "Pronto para retirada" : "Tudo separado")}
             </button>
             <button
               type="button"
@@ -1139,7 +1145,7 @@ export default function PainelSeparacaoFila({ pedidoId, linkInvalido }: {
                 : "Lançar no DMaster"}
             </button>
           </section>
-        ) : aba === "aguardando_cliente" ? (
+        ) : emAguardando ? (
           <section className="sep-acoes-principais" aria-label="Aguardando retorno do cliente">
             <button
               type="button"
@@ -1155,13 +1161,13 @@ export default function PainelSeparacaoFila({ pedidoId, linkInvalido }: {
               </a>
             ) : null}
           </section>
-        ) : aba === "prontos" ? (
+        ) : emProntos ? (
           <section className="sep-acoes-principais" aria-label="Finalizar entrega ou retirada">
             {pedido.modo === "casa" ? (
               <>
-                <a className="sep-btn-principal" href={`/interno/entregas?pv=${encodeURIComponent(pedido.id)}`}>
-                  Enviar p/ Entregas →
-                </a>
+                <button type="button" className="sep-btn-principal" onClick={() => imprimirEtiquetaPedido(pedido)}>
+                  Impressão rápida
+                </button>
                 <button
                   type="button"
                   className={ponteLancados[pedido.id] ? "sep-btn-secundario sep-btn-dmaster-ok" : "sep-btn-secundario sep-btn-dmaster"}
@@ -1173,22 +1179,6 @@ export default function PainelSeparacaoFila({ pedidoId, linkInvalido }: {
                     : ponteLancados[pedido.id]
                     ? "Lançado no DMaster ✓"
                     : "Lançar no DMaster"}
-                </button>
-                {pedido.linkSaiuEntrega ? (
-                  <a className="sep-btn-secundario" href={pedido.linkSaiuEntrega} target="_blank" rel="noopener noreferrer">
-                    Avisar saída (WhatsApp)
-                  </a>
-                ) : null}
-                <button type="button" className="sep-btn-secundario" onClick={() => imprimirEtiquetaPedido(pedido)}>
-                  Etiqueta 80mm
-                </button>
-                <button
-                  type="button"
-                  className="sep-btn-secundario"
-                  disabled={concluindoId === pedido.id}
-                  onClick={() => tentarFinalizar(pedido)}
-                >
-                  Finalizar entrega
                 </button>
               </>
             ) : (
@@ -1209,17 +1199,6 @@ export default function PainelSeparacaoFila({ pedidoId, linkInvalido }: {
                     : ponteLancados[pedido.id]
                     ? "Lançado no DMaster ✓"
                     : "Lançar no DMaster"}
-                </button>
-                <button
-                  type="button"
-                  className={pedido.linkRetiradaPronta ? "sep-btn-secundario" : "sep-btn-principal"}
-                  disabled={concluindoId === pedido.id}
-                  onClick={() => tentarFinalizar(pedido)}
-                >
-                  Cliente retirou (Finalizar)
-                </button>
-                <button type="button" className="sep-btn-secundario" onClick={() => imprimirEtiquetaPedido(pedido)}>
-                  Etiqueta 80mm
                 </button>
               </>
             )}
@@ -1307,6 +1286,14 @@ export default function PainelSeparacaoFila({ pedidoId, linkInvalido }: {
             <div className="sep-rodape-risco">
               <button
                 type="button"
+                className="sep-btn-concluir-texto"
+                disabled={concluindoId === pedido.id}
+                onClick={() => tentarFinalizar(pedido)}
+              >
+                {concluindoId === pedido.id ? "Concluindo…" : "Concluir e sair da fila"}
+              </button>
+              <button
+                type="button"
                 className="sep-btn-cancelar-texto"
                 id={`cancelar-pedido-${pedido.id}`}
                 aria-haspopup="dialog"
@@ -1325,98 +1312,77 @@ export default function PainelSeparacaoFila({ pedidoId, linkInvalido }: {
   return (
     <div className="pvendas-pagina sep-pagina">
       <header className="sep-topo">
-        <div className="sep-topo-esq">
-          <h1>Separação</h1>
-          {!noHistorico ? (
-            <div className="sep-abas-principais" role="group" aria-label="Etapas da separação">
+        <div className="sep-topo-linha1">
+          <h1>Separação{!noHistorico && abertos.length > 0 ? ` (${abertos.length})` : ""}</h1>
+          <div className="sep-topo-acoes">
+            <button
+              type="button"
+              className="fila-chip sep-btn-novo-pedido"
+              onClick={() => {
+                setPedidoEditando(null);
+                setNovoPedidoAberto(true);
+              }}
+            >
+              + Novo pedido
+            </button>
+            {!noHistorico && filaASeparar.length > 0 ? (
               <button
                 type="button"
-                className={!loteAberto && aba === "a_separar" ? "fila-chip is-ativo" : "fila-chip"}
-                aria-pressed={!loteAberto && aba === "a_separar"}
-                onClick={() => { setLoteAberto(false); setAba("a_separar"); setFiltroModo("todos"); setScannerStatus(null); setMobileDetalheAberto(false); }}
+                className={loteAberto ? "fila-chip is-ativo" : "fila-chip"}
+                aria-pressed={loteAberto}
+                onClick={() => { setLoteAberto((v) => !v); setAvisoLote(""); }}
               >
-                1. Separar ({filaASeparar.length})
+                Lista de prateleira ({itensPrateleira.length})
               </button>
-              {filaAguardandoCliente.length > 0 ? (
-                <button
-                  type="button"
-                  className={!loteAberto && aba === "aguardando_cliente" ? "fila-chip is-ativo" : "fila-chip sep-chip-alerta"}
-                  aria-pressed={!loteAberto && aba === "aguardando_cliente"}
-                  onClick={() => { setLoteAberto(false); setAba("aguardando_cliente"); setFiltroModo("todos"); setScannerStatus(null); setMobileDetalheAberto(false); }}
-                >
-                  Aguardando cliente ({filaAguardandoCliente.length})
-                </button>
-              ) : null}
-              <button
-                type="button"
-                className={!loteAberto && aba === "prontos" ? "fila-chip is-ativo" : "fila-chip"}
-                aria-pressed={!loteAberto && aba === "prontos"}
-                onClick={() => { setLoteAberto(false); setAba("prontos"); setFiltroModo("todos"); setScannerStatus(null); setMobileDetalheAberto(false); }}
-              >
-                2. Prontos ({filaProntos.length})
+            ) : null}
+            {!noHistorico ? (
+              <button type="button" className="fila-chip" onClick={() => { setLoteAberto(false); setAba("concluidos"); setMobileDetalheAberto(false); }}>
+                Histórico
               </button>
-              {filaASeparar.length > 0 ? (
-                <button
-                  type="button"
-                  className={loteAberto ? "fila-chip is-ativo" : "fila-chip"}
-                  aria-pressed={loteAberto}
-                  onClick={() => { setLoteAberto((v) => !v); setAvisoLote(""); }}
-                >
-                  Lista de prateleira ({itensPrateleira.length})
-                </button>
-              ) : null}
-            </div>
-          ) : (
-            <div className="sep-abas-principais" role="group" aria-label="Histórico de pedidos">
-              <button
-                type="button"
-                className="fila-chip"
-                onClick={() => { setAba("a_separar"); setMobileDetalheAberto(false); }}
-              >
-                ← Voltar para a fila
-              </button>
-              <button
-                type="button"
-                className={aba === "concluidos" ? "fila-chip is-ativo" : "fila-chip"}
-                aria-pressed={aba === "concluidos"}
-                onClick={() => setAba("concluidos")}
-              >
-                Concluídos ({pedidos.filter((p) => p.status === "concluida").length})
-              </button>
-              <button
-                type="button"
-                className={aba === "cancelados" ? "fila-chip is-ativo" : "fila-chip"}
-                aria-pressed={aba === "cancelados"}
-                onClick={() => setAba("cancelados")}
-              >
-                Cancelados ({pedidos.filter((p) => p.status === "cancelada").length})
-              </button>
-            </div>
-          )}
+            ) : null}
+            <button
+              type="button"
+              className={ajustesAberto ? "fila-chip is-ativo" : "fila-chip"}
+              aria-expanded={ajustesAberto}
+              onClick={() => setAjustesAberto((v) => !v)}
+            >
+              Ajustes
+            </button>
+          </div>
         </div>
 
-        <div className="sep-topo-acoes">
-          <button
-            type="button"
-            className="fila-chip sep-btn-novo-pedido"
-            onClick={() => setNovoPedidoAberto(true)}
-          >
-            + Novo pedido
-          </button>
-          {!noHistorico ? (
-            <button type="button" className="fila-chip" onClick={() => { setAba("concluidos"); setMobileDetalheAberto(false); }}>
-              Histórico
-            </button>
-          ) : null}
-          <button
-            type="button"
-            className={ajustesAberto ? "fila-chip is-ativo" : "fila-chip"}
-            aria-expanded={ajustesAberto}
-            onClick={() => setAjustesAberto((v) => !v)}
-          >
-            Ajustes
-          </button>
-        </div>
+        {noHistorico ? (
+          <div className="sep-topo-linha2">
+            <div className="sep-nav-secao">
+              <span className="sep-nav-rotulo">Histórico</span>
+              <div className="sep-abas-principais" role="group" aria-label="Histórico de pedidos">
+                <button
+                  type="button"
+                  className="fila-chip"
+                  onClick={() => { setAba("a_separar"); setMobileDetalheAberto(false); }}
+                >
+                  ← Voltar para a fila
+                </button>
+                <button
+                  type="button"
+                  className={aba === "concluidos" ? "fila-chip is-ativo" : "fila-chip"}
+                  aria-pressed={aba === "concluidos"}
+                  onClick={() => setAba("concluidos")}
+                >
+                  Concluídos ({pedidos.filter((p) => p.status === "concluida").length})
+                </button>
+                <button
+                  type="button"
+                  className={aba === "cancelados" ? "fila-chip is-ativo" : "fila-chip"}
+                  aria-pressed={aba === "cancelados"}
+                  onClick={() => setAba("cancelados")}
+                >
+                  Cancelados ({pedidos.filter((p) => p.status === "cancelada").length})
+                </button>
+              </div>
+            </div>
+          </div>
+        ) : null}
       </header>
 
       {ajustesAberto ? (
@@ -1680,59 +1646,18 @@ export default function PainelSeparacaoFila({ pedidoId, linkInvalido }: {
               />
             </label>
 
-            {!noHistorico ? (
-              <div className="sep-filtros-rapidos" role="group" aria-label="Filtrar fila">
-                <button
-                  type="button"
-                  className={filtroModo === "todos" ? "sep-filtro-pill is-ativo" : "sep-filtro-pill"}
-                  onClick={() => setFiltroModo("todos")}
-                >
-                  Todos ({baseAtiva.length})
-                </button>
-                <button
-                  type="button"
-                  className={filtroModo === "casa" ? "sep-filtro-pill is-ativo" : "sep-filtro-pill"}
-                  onClick={() => setFiltroModo("casa")}
-                >
-                  Entrega ({contadoresRapidos.casa})
-                </button>
-                <button
-                  type="button"
-                  className={filtroModo === "retirar" ? "sep-filtro-pill is-ativo" : "sep-filtro-pill"}
-                  onClick={() => setFiltroModo("retirar")}
-                >
-                  Retirada ({contadoresRapidos.retirar})
-                </button>
-                {contadoresRapidos.atrasados > 0 ? (
-                  <button
-                    type="button"
-                    className={filtroModo === "atrasados" ? "sep-filtro-pill is-ativo" : "sep-filtro-pill sep-filtro-atraso"}
-                    onClick={() => setFiltroModo("atrasados")}
-                  >
-                    Atrasados ({contadoresRapidos.atrasados})
-                  </button>
-                ) : null}
-              </div>
-            ) : null}
-
             {lista.length === 0 ? (
               <div className="pvendas-vazio">
                 <strong>
                   {busca.trim()
                     ? "Nenhum pedido encontrado."
-                    : aba === "a_separar"
-                    ? "Tudo separado por aqui!"
-                    : aba === "prontos"
-                    ? "Nenhum pedido pronto aguardando."
                     : aba === "concluidos"
                     ? "Nenhum pedido concluído ainda."
-                    : "Nenhum pedido cancelado."}
+                    : aba === "cancelados"
+                    ? "Nenhum pedido cancelado."
+                    : "Nenhum pedido aberto na fila."}
                 </strong>
-                <span>
-                  {aba === "a_separar" && filaProntos.length > 0
-                    ? `Você tem ${filaProntos.length} pedido(s) na aba 2. Prontos.`
-                    : "Novos pedidos aparecem automaticamente."}
-                </span>
+                <span>Novos pedidos aparecem automaticamente.</span>
               </div>
             ) : (
               <ul className="sep-fila-lista">
@@ -1744,7 +1669,7 @@ export default function PainelSeparacaoFila({ pedidoId, linkInvalido }: {
                   }).length;
                   const ativo = pedidoFoco?.id === p.id;
                   return (
-                    <li key={p.id}>
+                    <li key={p.id} id={`fila-pedido-${p.id}`}>
                       <button
                         type="button"
                         className={ativo ? "fila-item-compacto is-selecionado" : "fila-item-compacto"}
@@ -1761,18 +1686,20 @@ export default function PainelSeparacaoFila({ pedidoId, linkInvalido }: {
                             {p.modo === "casa" ? "Entrega" : "Retirada"}
                           </span>
                           {!noHistorico ? (
-                            <span className={`pvenda-sla pvenda-sla-${sla.nivel}`}>há {sla.minutos}m</span>
+                            <span className={`pvenda-sla pvenda-sla-${sla.nivel}`}>há {tempoSlaLegivel(sla.minutos)}</span>
                           ) : null}
                         </span>
                         <span className="fila-item-linha2">
                           <span>{p.cliente?.nome || UNIDADE[p.unidade] || p.unidade}</span>
                           <span>{separados}/{p.itens.length}</span>
                         </span>
-                        {p.alertasFarmacia?.receita || p.alertasFarmacia?.geladeira ? (
-                          <span className="sep-fila-alertas">
-                            {p.alertasFarmacia?.receita ? "Receita" : ""}
-                            {p.alertasFarmacia?.receita && p.alertasFarmacia?.geladeira ? " · " : ""}
-                            {p.alertasFarmacia?.geladeira ? "Geladeira" : ""}
+                        {!noHistorico && (ETAPAS_PRONTAS.has(p.logistica.etapa) || p.logistica.etapa === "aguardando_cliente" || ponteLancados[p.id] || p.alertasFarmacia?.receita || p.alertasFarmacia?.geladeira) ? (
+                          <span className="sep-fila-tags">
+                            {ETAPAS_PRONTAS.has(p.logistica.etapa) ? <span className="sep-tag-status sep-tag-pronto">Pronto ✓</span> : null}
+                            {p.logistica.etapa === "aguardando_cliente" ? <span className="sep-tag-status sep-tag-aguardando">Aguardando</span> : null}
+                            {ponteLancados[p.id] ? <span className="sep-tag-status sep-tag-pdv">PDV ✓</span> : null}
+                            {p.alertasFarmacia?.receita ? <span className="sep-fila-alertas">Receita</span> : null}
+                            {p.alertasFarmacia?.geladeira ? <span className="sep-fila-alertas">Geladeira</span> : null}
                           </span>
                         ) : null}
                       </button>
@@ -1865,13 +1792,18 @@ export default function PainelSeparacaoFila({ pedidoId, linkInvalido }: {
       ) : null}
       <ModalNovoPedido
         aberto={novoPedidoAberto}
-        aoFechar={() => setNovoPedidoAberto(false)}
-        aoCriar={(novoId) => {
+        pedidoEditando={pedidoEditando}
+        aoFechar={() => {
           setNovoPedidoAberto(false);
+          setPedidoEditando(null);
+        }}
+        aoCriar={(novoId) => {
+          pedidoRecemCriadoRef.current = novoId;
+          setNovoPedidoAberto(false);
+          setPedidoEditando(null);
           setLoteAberto(false);
+          setBusca("");
           setAba("a_separar");
-          setFiltroModo("todos");
-          setSelecionadoId(novoId);
           setMobileDetalheAberto(true);
           if (somAtivo) tocarAlertaSonoro("ok");
           void carregar();
