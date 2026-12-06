@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { FORMAS_PAGAMENTO_CLIENTE, telefoneLegivel, valorPagoDoPagamento } from "../cliente-pedido";
+import { interpretarMensagemWhatsapp } from "../parser-pedido-whatsapp";
 import type { PreVendaOperacional } from "./PreVendasPainel";
 
 type ItemCatalogoBusca = {
@@ -65,6 +66,10 @@ export default function ModalNovoPedido({
   const [avulsoPreco, setAvulsoPreco] = useState("");
   const [avulsoQtd, setAvulsoQtd] = useState("1");
   const [avulsoEan, setAvulsoEan] = useState("");
+  const [whatsAberto, setWhatsAberto] = useState(false);
+  const [whatsTexto, setWhatsTexto] = useState("");
+  const [whatsProcessando, setWhatsProcessando] = useState(false);
+  const [whatsAviso, setWhatsAviso] = useState("");
 
   const [nomeCliente, setNomeCliente] = useState("");
   const [telefone, setTelefone] = useState("");
@@ -272,7 +277,85 @@ export default function ModalNovoPedido({
     setTrocoTipo("sem");
     setTrocoParaTexto("");
     setComReceita(false);
+    setWhatsAberto(false);
+    setWhatsTexto("");
+    setWhatsAviso("");
     setErro("");
+  }
+
+  async function preencherDoWhatsapp() {
+    const texto = whatsTexto.trim();
+    if (texto.length < 3) return;
+    setWhatsProcessando(true);
+    setWhatsAviso("");
+    setErro("");
+    try {
+      const parsed = interpretarMensagemWhatsapp(texto);
+      if (parsed.modo) setModo(parsed.modo);
+      if (parsed.bairro) setBairro(parsed.bairro);
+      if (parsed.rua) setRua(parsed.rua);
+      if (parsed.telefone) setTelefone(parsed.telefone);
+      if (parsed.pagamento) setPagamento(parsed.pagamento);
+      if (parsed.trocoTipo) setTrocoTipo(parsed.trocoTipo);
+      if (parsed.trocoParaTexto) setTrocoParaTexto(parsed.trocoParaTexto);
+      if (parsed.comReceita) setComReceita(true);
+
+      const naoAchados: string[] = [];
+      let adicionados = 0;
+      if (parsed.itens.length > 0) {
+        const buscas = await Promise.all(
+          parsed.itens.map(async (cand) => {
+            try {
+              const resp = await fetch(`/api/interno/pre-vendas/catalogo?q=${encodeURIComponent(cand.termo)}`, { cache: "no-store" });
+              const dados = await resp.json().catch(() => null) as { ok?: boolean; itens?: ItemCatalogoBusca[] } | null;
+              const primeiro = resp.ok && dados?.ok && Array.isArray(dados.itens) ? dados.itens[0] ?? null : null;
+              return { cand, primeiro };
+            } catch {
+              return { cand, primeiro: null };
+            }
+          }),
+        );
+        const novos: ItemNovoPedido[] = [];
+        for (const { cand, primeiro } of buscas) {
+          if (primeiro) {
+            novos.push({
+              chave: primeiro.slug,
+              slug: primeiro.slug,
+              nome: primeiro.nome,
+              quantidade: cand.quantidade,
+              precoCentavos: primeiro.precoCentavos,
+              ...(primeiro.ean ? { ean: primeiro.ean } : {}),
+            });
+            adicionados++;
+          } else {
+            naoAchados.push(`${cand.quantidade}× ${cand.termo}`);
+          }
+        }
+        if (novos.length > 0) {
+          setItens((atual) => {
+            const mapa = new Map(atual.map((x) => [x.chave, x]));
+            for (const n of novos) {
+              const existente = mapa.get(n.chave);
+              if (existente) {
+                mapa.set(n.chave, { ...existente, quantidade: Math.min(20, existente.quantidade + n.quantidade) });
+              } else {
+                mapa.set(n.chave, n);
+              }
+            }
+            return Array.from(mapa.values());
+          });
+        }
+      }
+
+      const resumo: string[] = [];
+      if (adicionados > 0) resumo.push(`${adicionados} produto(s) adicionados`);
+      if (parsed.rua || parsed.bairro) resumo.push("endereço preenchido");
+      if (parsed.pagamento) resumo.push(`pagamento: ${parsed.pagamento}`);
+      if (naoAchados.length > 0) resumo.push(`não encontrados no catálogo: ${naoAchados.join(", ")}`);
+      setWhatsAviso(resumo.length > 0 ? `✓ ${resumo.join(" · ")}` : "Nenhum dado reconhecido automaticamente. Preencha manualmente abaixo.");
+    } finally {
+      setWhatsProcessando(false);
+    }
   }
 
   async function salvarPedido(e: React.FormEvent) {
@@ -372,6 +455,39 @@ export default function ModalNovoPedido({
         </div>
 
         <div className="sep-novo-corpo">
+        {!pedidoEditando ? (
+          <section className="sep-novo-secao sep-novo-whats-box">
+            <div className="sep-novo-whats-topo">
+              <strong>Colar pedido do WhatsApp (automático)</strong>
+              <button type="button" className="sep-link-discreto" onClick={() => setWhatsAberto((v) => !v)}>
+                {whatsAberto ? "Ocultar" : "Abrir campo"}
+              </button>
+            </div>
+            {whatsAberto ? (
+              <>
+                <textarea
+                  className="sep-novo-whats-textarea"
+                  rows={3}
+                  value={whatsTexto}
+                  onChange={(e) => setWhatsTexto(e.target.value)}
+                  placeholder="Cole a mensagem do cliente (ex.: Oi, manda 2 dipirona 1g e 1 dorflex na Rua Inglaterra, 162, Nações Unidas, dinheiro troco pra 50)"
+                />
+                <div className="sep-novo-whats-acoes">
+                  <button
+                    type="button"
+                    className="fila-chip is-ativo"
+                    disabled={whatsProcessando || whatsTexto.trim().length < 3}
+                    onClick={() => void preencherDoWhatsapp()}
+                  >
+                    {whatsProcessando ? "Preenchendo…" : "Preencher automático"}
+                  </button>
+                  {whatsAviso ? <span className="sep-novo-dica">{whatsAviso}</span> : null}
+                </div>
+              </>
+            ) : null}
+          </section>
+        ) : null}
+
         {/* 1. Produtos */}
         <section className="sep-novo-secao">
           <h3 className="sep-novo-secao-titulo"><span className="sep-novo-passo">1</span> Produtos do pedido</h3>

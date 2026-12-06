@@ -46,6 +46,8 @@ export type StatusPonteDMaster = {
   ocupado?: boolean;
   filtroJanela?: string;
   modoQuantidade?: ModoQuantidadePonte;
+  impressora?: string;
+  suportaImpressaoSilenciosa?: boolean;
   atrasoEntreItensMs?: number;
   janelaEncontrada?: boolean;
   tituloJanela?: string | null;
