@@ -1,4 +1,4 @@
-import copy, json, os, sys, tempfile, unittest
+import copy, json, os, shutil, subprocess, sys, tempfile, unittest
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from unittest.mock import patch
@@ -173,28 +173,46 @@ class ModosDeSincronizacao(unittest.TestCase):
         envio = origem()
         novo, rx_nova = copy.deepcopy(antigo), copy.deepcopy(rx_antiga)
         novo["geradoEm"] = rx_nova["geradoEm"] = envio["geradoEm"]
-        novo["itens"][0].update(restam=2, preco=11.0)
+        antigo["itens"][0]["restam"] = 1
+        antigo["itens"][1]["esgotado"] = True
+        novo["itens"][0].update(esgotado=True, preco=11.0)
+        novo["itens"][1]["restam"] = 2
 
         validar_origem = S.validar_origem
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
-            dados, publico = base / "dados", base / "publico"
-            dados.mkdir()
-            publico.mkdir()
+            dados = base / "app/nacoes-unidas/produtos/dados"
+            publico = base / "public/dados/nacoes"
+            scripts = base / "scripts"
+            dados.mkdir(parents=True)
+            publico.mkdir(parents=True)
+            scripts.mkdir()
+            shutil.copy2(Path(S.DADOS).parent / "imagens.ts", dados.parent)
+            shutil.copy2(Path(S.DADOS).parent / "arvore-categorias.json", dados.parent)
+            for nome in ("nomes-corrigidos.json", "marcas-pelo-nome.json", "palavras-busca.json", "marcas-corrigidas.json"):
+                shutil.copy2(Path(S.DADOS) / nome, dados)
+            shutil.copy2(Path(S.RAIZ) / "app/nome-exibicao-palavras.json", base / "app")
+            shutil.copy2(Path(S.RAIZ) / "scripts/gerar-assets-catalogo.mjs", scripts)
             arquivo = base / "export.json"
             cat_path, rx_path = (dados / nome for nome in S.ARQUIVOS_META)
 
             def gravar(path, valor):
                 path.write_text(json.dumps(valor), encoding="utf-8")
 
+            def gerar_indice():
+                subprocess.run(["node", str(scripts / "gerar-assets-catalogo.mjs")], check=True, stdout=subprocess.DEVNULL)
+
             def gerar(*cmd):
                 if Path(cmd[1]).name == "gerar.py":
                     gravar(cat_path, novo)
                     gravar(rx_path, rx_nova)
+                elif Path(cmd[1]).name == "gerar-assets-catalogo.mjs":
+                    gerar_indice()
 
             gravar(cat_path, antigo)
             gravar(rx_path, rx_antiga)
             gravar(arquivo, envio)
+            gerar_indice()
             with (
                 patch.multiple(S, DADOS=str(dados), PUBLICO=str(publico), rodar=gerar),
                 patch.object(S, "validar_origem", side_effect=lambda d: validar_origem(d, AGORA)),
@@ -205,9 +223,26 @@ class ModosDeSincronizacao(unittest.TestCase):
                 self.assertEqual(S.main(args + ["--so-estoque"]), 0)
                 cat_estoque = S.ler(cat_path)
                 self.assertEqual(cat_estoque["geradoEm"], envio["geradoEm"])
-                self.assertEqual(cat_estoque["itens"][0]["restam"], 2)
+                self.assertTrue(cat_estoque["itens"][0]["esgotado"])
+                self.assertNotIn("restam", cat_estoque["itens"][0])
+                self.assertEqual(cat_estoque["itens"][1]["restam"], 2)
+                self.assertNotIn("esgotado", cat_estoque["itens"][1])
                 self.assertEqual(cat_estoque["itens"][0]["preco"], 10.0)
                 self.assertEqual(S.ler(rx_path), rx_antiga)
+                disponiveis = {i["slug"]: i for i in S.ler(publico / "catalogo-busca.json")}
+                esgotados = {i["slug"] for i in S.ler(publico / "esgotados-busca.json")}
+                self.assertNotIn("p-0", disponiveis)
+                self.assertIn("p-0", esgotados)
+                self.assertEqual(disponiveis["p-1"]["precoCentavos"], 1000)
+                self.assertNotIn("p-1", esgotados)
+                indice = S.ler(publico / "catalogo-index.json")
+                self.assertEqual(indice["geradoEm"], envio["geradoEm"])
+                grupo = next(g for g in indice["grupos"] if g["slug"] == "beleza")
+                fatias = (S.ler(publico / f"catalogo/{grupo['slug']}/p{n}.json") for n in range(1, grupo["paginas"] + 1))
+                itens = {i["slug"]: i for fatia in fatias for i in fatia}
+                self.assertTrue(itens["p-0"]["esgotado"])
+                self.assertEqual(itens["p-0"]["preco"], 10.0)
+                self.assertEqual(itens["p-1"]["restam"], 2)
 
                 # Nem mesmo o modo completo pode retroceder o estoque publicado.
                 anterior = origem(geradoEm="2026-11-05T10:50:00")

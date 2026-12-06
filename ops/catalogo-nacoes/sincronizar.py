@@ -354,8 +354,15 @@ def main(argv):
                 saida_github("mudou", "false")
                 return 0
             cat_antigo["geradoEm"] = cat_novo["geradoEm"]
-            with open(os.path.join(DADOS, "catalogo-nacoes.json"), "w", encoding="utf-8") as f:
-                json.dump(cat_antigo, f, ensure_ascii=False, separators=(",", ":"))
+            try:
+                with open(os.path.join(DADOS, "catalogo-nacoes.json"), "w", encoding="utf-8") as f:
+                    json.dump(cat_antigo, f, ensure_ascii=False, separators=(",", ":"))
+                # A busca e as fatias devem refletir o estoque mesclado, sem
+                # usar os preços nem as listas do catálogo que foi descartado.
+                rodar("node", os.path.join(RAIZ, "scripts", "gerar-assets-catalogo.mjs"))
+            except (OSError, Recusa):
+                restaurar(tmp)
+                raise
             resumo(f"Estoque atualizado: {alterados} produto(s) com estoque novo (dados de {cat_novo['geradoEm']}).")
             saida_github("mudou", "true")
             saida_github("dados_de", cat_novo["geradoEm"])
