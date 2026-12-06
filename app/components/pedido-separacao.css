@@ -1951,3 +1951,122 @@ html body .sep-novo-modal .sep-novo-salvar.sep-novo-salvar:hover {
     grid-template-columns: 1fr;
   }
 }
+
+
+/* Atalhos de teclado e botão/modal de Saída do Motoboy */
+.sep-atalhos-dica {
+  margin: 0.45rem 0 0;
+  font-size: 0.72rem;
+  color: #64748b;
+  text-align: center;
+}
+.sep-atalhos-dica kbd {
+  display: inline-block;
+  padding: 0.08rem 0.3rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 4px;
+  background: #f8fafc;
+  color: #334155;
+  font-family: inherit;
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+html body .sep-topo-acoes .sep-btn-motoboy.sep-btn-motoboy {
+  border-color: #15803d;
+  background: #dcfce7 !important;
+  color: #166534 !important;
+  font-weight: 700;
+}
+html body .sep-topo-acoes .sep-btn-motoboy.sep-btn-motoboy:hover {
+  background: #bbf7d0 !important;
+}
+.sep-motoboy-modal {
+  max-width: 560px;
+  width: calc(100% - 2rem);
+  display: grid;
+  gap: 1rem;
+  max-height: 90vh;
+  overflow-y: auto;
+}
+.sep-motoboy-resumo {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.6rem;
+}
+.sep-motoboy-kpi {
+  display: grid;
+  gap: 0.2rem;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #f8fafc;
+}
+.sep-motoboy-kpi span {
+  font-size: 0.74rem;
+  color: #64748b;
+  font-weight: 600;
+}
+.sep-motoboy-kpi strong {
+  font-size: 0.95rem;
+  color: #0f172a;
+}
+.sep-motoboy-kpi strong.is-alerta {
+  color: #b45309;
+}
+.sep-motoboy-kpi strong.is-perigo {
+  color: #dc2626;
+}
+.sep-motoboy-lista {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+  max-height: 36vh;
+  overflow-y: auto;
+}
+.sep-motoboy-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  padding: 0.65rem 0.75rem;
+  border: 1.5px solid #cbd5e1;
+  border-radius: 10px;
+  background: #ffffff;
+  cursor: pointer;
+}
+.sep-motoboy-item.is-marcado {
+  border-color: #16a34a;
+  background: #f0fdf4;
+}
+.sep-motoboy-item input[type="checkbox"] {
+  margin-top: 0.2rem;
+  width: 18px;
+  height: 18px;
+  accent-color: #16a34a;
+}
+.sep-motoboy-item-info {
+  display: grid;
+  gap: 0.15rem;
+  font-size: 0.84rem;
+  color: #334155;
+}
+.sep-motoboy-item-info strong {
+  color: #0f172a;
+}
+.sep-motoboy-item-pag {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #15803d;
+}
+.sep-motoboy-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  justify-content: flex-end;
+}
+@media (max-width: 600px) {
+  .sep-motoboy-resumo {
+    grid-template-columns: 1fr;
+  }
+}

@@ -12,6 +12,7 @@ export type ItemCandidatoWhatsapp = {
 };
 
 export type ResultadoParseWhatsapp = {
+  nomeCliente: string | null;
   modo: "casa" | "retirar" | null;
   bairro: string | null;
   rua: string | null;
@@ -41,6 +42,16 @@ function semAcento(texto: string): string {
 export function interpretarMensagemWhatsapp(textoBruto: string): ResultadoParseWhatsapp {
   const texto = textoBruto.replace(/\r\n/g, "\n").trim();
   const norm = semAcento(texto);
+
+  // 0. Nome do cliente explícito (ex.: "Cliente: Maria Silva" enviado pela extensão WhatsApp)
+  let nomeCliente: string | null = null;
+  const matchNome = texto.match(/^(?:cliente|nome)\s*:\s*([^\n]{2,60})$/im);
+  if (matchNome?.[1]) {
+    const candidato = matchNome[1].trim();
+    if (candidato.replace(/\D/g, "").length < 8) {
+      nomeCliente = candidato;
+    }
+  }
 
   // 1. Modo (retirada vs entrega)
   let modo: "casa" | "retirar" | null = null;
@@ -116,6 +127,7 @@ export function interpretarMensagemWhatsapp(textoBruto: string): ResultadoParseW
   for (const parte of partes) {
     const pNorm = semAcento(parte);
     // Pula trechos que são claramente endereço, bairro, pagamento ou telefone
+    if (/^(?:cliente|nome)\s*:/.test(pNorm)) continue;
     if (/^(?:rua|r\.|avenida|av\.?|alameda|travessa|beco|praca)\b/.test(pNorm)) continue;
     if (/^(?:pix|dinheiro|cartao|debito|credito|sem troco|troco|retirar|retirada|entrega|tel|whats|zap|obrigad|oi\b|ola\b|bom dia|boa tarde|boa noite)/.test(pNorm)) continue;
     if (BAIRROS_OFICIAIS.some((b) => pNorm === b.normalizado)) continue;
@@ -138,6 +150,7 @@ export function interpretarMensagemWhatsapp(textoBruto: string): ResultadoParseW
   }
 
   return {
+    nomeCliente,
     modo,
     bairro,
     rua,

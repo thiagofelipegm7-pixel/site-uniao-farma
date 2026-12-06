@@ -1,0 +1,20 @@
+{
+  "manifest_version": 3,
+  "name": "União Farma — WhatsApp para Separação",
+  "version": "1.0.0",
+  "description": "Adiciona o botão 'Enviar p/ Separação' no WhatsApp Web para abrir o pedido já preenchido no painel União Farma.",
+  "permissions": ["storage"],
+  "host_permissions": ["https://web.whatsapp.com/*"],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "União Farma — WhatsApp → Separação"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://web.whatsapp.com/*"],
+      "js": ["content.js"],
+      "css": ["styles.css"],
+      "run_at": "document_idle"
+    }
+  ]
+}

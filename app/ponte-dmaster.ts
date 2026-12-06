@@ -24,6 +24,7 @@ export function eanTaxaEntrega(taxaCentavos: number | null | undefined): string 
 }
 
 export type ModoQuantidadePonte = "repetir" | "multiplicador_x" | "multiplicador_asterisco";
+export type ModoImpressaoPonte = "escpos" | "html";
 
 export type ItemEnvioPonte = {
   nome: string;
@@ -47,7 +48,10 @@ export type StatusPonteDMaster = {
   filtroJanela?: string;
   modoQuantidade?: ModoQuantidadePonte;
   impressora?: string;
+  modoImpressao?: ModoImpressaoPonte;
+  bloquearEntrada?: boolean;
   suportaImpressaoSilenciosa?: boolean;
+  suportaEscPosRaw?: boolean;
   atrasoEntreItensMs?: number;
   janelaEncontrada?: boolean;
   tituloJanela?: string | null;

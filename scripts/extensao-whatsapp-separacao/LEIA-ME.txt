@@ -1,0 +1,24 @@
+============================================================
+  EXTENSAO CHROME — UNIAO FARMA (WHATSAPP -> SEPARACAO)
+============================================================
+
+O QUE FAZ:
+Adiciona o botao verde "Enviar p/ Separacao" no topo de cada
+conversa do WhatsApp Web (https://web.whatsapp.com).
+
+Ao clicar:
+- Le o nome/telefone do cliente + as ultimas mensagens da conversa
+  (ou somente o texto que voce selecionou com o mouse).
+- Abre automaticamente a aba de Separacao da Uniao Farma com o
+  modal "+ Novo pedido" ja preenchido (produtos, endereco, bairro,
+  pagamento e troco).
+- Voce so confere e clica em "Criar pedido"!
+
+COMO INSTALAR NO CHROME / EDGE (1 vez so, leva 20 segundos):
+1. Copie esta pasta para o PC da loja (ex.: C:\ExtensaoUniaoFarma\).
+2. Abra o Chrome e digite na barra de endereco:
+     chrome://extensions
+3. Ative a chave "Modo do desenvolvedor" no canto superior direito.
+4. Clique em "Carregar sem compactacao" e selecione esta pasta.
+5. Recarregue o WhatsApp Web (F5) — o botao verde ja aparece no
+   topo da conversa aberta!
